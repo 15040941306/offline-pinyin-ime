@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(OfflinePinyinMac VERSION 1.1.0 LANGUAGES CXX OBJCXX)
+project(OfflinePinyinMac VERSION 1.1.1 LANGUAGES CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

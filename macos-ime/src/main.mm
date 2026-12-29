@@ -5,6 +5,10 @@
 #include <cstring>
 #include "rime_engine.h"
 
+// 关键修复：在 -fobjc-arc + Release (-O3) 下必须使用静态强引用持有 IMKServer，
+// 否则局部变量 server 会在 [NSApp run] 前被 ARC 提前释放销毁导致输入法完全无响应！
+static IMKServer* g_imkServer = nil;
+
 static int RegisterInputSourceForCurrentUser(void) {
   @autoreleasepool {
     NSURL* bundleURL = [[NSBundle mainBundle] bundleURL];
@@ -12,19 +16,25 @@ static int RegisterInputSourceForCurrentUser(void) {
     OSStatus regStatus = TISRegisterInputSource((__bridge CFURLRef)bundleURL);
     std::printf("TISRegisterInputSource status: %d\n", static_cast<int>(regStatus));
 
-    NSDictionary* filter = @{
-      (__bridge NSString*)kTISPropertyInputSourceID : @"com.offlinepinyin.inputmethod.OfflinePinyin"
-    };
-    CFArrayRef sources = TISCreateInputSourceList((__bridge CFDictionaryRef)filter, true);
-    if (sources) {
-      CFIndex count = CFArrayGetCount(sources);
-      for (CFIndex i = 0; i < count; ++i) {
-        TISInputSourceRef src = (TISInputSourceRef)CFArrayGetValueAtIndex(sources, i);
-        OSStatus enStatus = TISEnableInputSource(src);
-        std::printf("TISEnableInputSource[%ld] status: %d\n", static_cast<long>(i),
-                    static_cast<int>(enStatus));
+    NSArray<NSString*>* targetIDs = @[
+      @"com.offlinepinyin.inputmethod.OfflinePinyin",
+      @"com.offlinepinyin.inputmethod.OfflinePinyin.zhHans",
+    ];
+    for (NSString* srcID in targetIDs) {
+      NSDictionary* filter = @{
+        (__bridge NSString*)kTISPropertyInputSourceID : srcID
+      };
+      CFArrayRef sources = TISCreateInputSourceList((__bridge CFDictionaryRef)filter, true);
+      if (sources) {
+        CFIndex count = CFArrayGetCount(sources);
+        for (CFIndex i = 0; i < count; ++i) {
+          TISInputSourceRef src = (TISInputSourceRef)CFArrayGetValueAtIndex(sources, i);
+          OSStatus enStatus = TISEnableInputSource(src);
+          std::printf("TISEnableInputSource(%s)[%ld] status: %d\n",
+                      [srcID UTF8String], static_cast<long>(i), static_cast<int>(enStatus));
+        }
+        CFRelease(sources);
       }
-      CFRelease(sources);
     }
     return 0;
   }
@@ -46,7 +56,8 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    opime::MacRimeEngine::Instance().Initialize(false);
+    // 先初始化 NSApplication 并立即建立全局强引用 IMKServer，避免慢速词库初始化触发系统超时
+    [NSApplication sharedApplication];
 
     NSString* identifier = [[NSBundle mainBundle] bundleIdentifier];
     NSString* connectionName =
@@ -55,15 +66,18 @@ int main(int argc, char* argv[]) {
       connectionName = @"OfflinePinyin_1_Connection";
     }
 
-    IMKServer* server = [[IMKServer alloc] initWithName:connectionName bundleIdentifier:identifier];
-    if (!server) {
+    g_imkServer = [[IMKServer alloc] initWithName:connectionName bundleIdentifier:identifier];
+    if (!g_imkServer) {
       std::fprintf(stderr, "Failed to create IMKServer\n");
       return 1;
     }
 
-    [NSApplication sharedApplication];
+    // 异步预热 librime 离线词库与万象语法模型
+    opime::MacRimeEngine::Instance().StartInitializeAsync(false);
+
     [NSApp run];
 
+    g_imkServer = nil;
     opime::MacRimeEngine::Instance().Finalize();
     return 0;
   }

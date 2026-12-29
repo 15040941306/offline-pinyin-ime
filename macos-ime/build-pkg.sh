@@ -4,7 +4,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-VERSION="1.1.0"
+VERSION="1.1.1"
 
 LIBRIME_DIST="${REPO_ROOT}/third_party/librime-macos/dist"
 BUILD_DIR="${SCRIPT_DIR}/build"
@@ -84,13 +84,21 @@ rsync -a \
   --exclude='ibus_rime.custom.yaml' \
   "${REPO_ROOT}/rime/" "${APP_BUNDLE}/Contents/Resources/data/"
 
-echo "=== [4/6] Ad-hoc 签名并校验 Universal 架构 ==="
+echo "=== [4/6] 在真实 macOS 环境执行全链路烟雾测试并预编译词库缓存 ==="
+SMOKE_USER="${BUILD_DIR}/smoke_user"
+rm -rf "${SMOKE_USER}"
+mkdir -p "${SMOKE_USER}"
+codesign --force --deep --sign - "${APP_BUNDLE}"
+OFFLINE_PINYIN_USER_DIR="${SMOKE_USER}" "${APP_BUNDLE}/Contents/MacOS/OfflinePinyin" --smoke-test
+if [[ -d "${SMOKE_USER}/build" ]]; then
+  cp -R "${SMOKE_USER}/build" "${APP_BUNDLE}/Contents/Resources/data/build"
+fi
+rm -rf "${SMOKE_USER}"
+
+echo "=== [5/6] Ad-hoc 最终签名并校验 Universal 架构 ==="
 codesign --force --deep --sign - "${APP_BUNDLE}"
 lipo -info "${APP_BUNDLE}/Contents/MacOS/OfflinePinyin"
 lipo -info "${APP_BUNDLE}/Contents/Frameworks/librime.1.dylib"
-
-echo "=== [5/6] 在真实 macOS 环境执行全链路烟雾测试 (librime + Lua + Octagram) ==="
-"${APP_BUNDLE}/Contents/MacOS/OfflinePinyin" --smoke-test
 
 echo "=== [6/6] 构建商业级 macOS 安装程序 (.pkg) ==="
 rm -rf "${PKG_ROOT}"

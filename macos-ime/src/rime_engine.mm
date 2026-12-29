@@ -1,6 +1,7 @@
 #import <Foundation/Foundation.h>
 #include "rime_engine.h"
 #include <rime_api.h>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -31,8 +32,13 @@ void MacRimeEngine::ResolvePathsLocked() {
       plugins_dir_ = std::string([[fwPath stringByAppendingPathComponent:@"rime-plugins"] UTF8String]);
     }
 
+    if (const char* env_user = std::getenv("OFFLINE_PINYIN_USER_DIR"); env_user && *env_user) {
+      user_dir_ = env_user;
+    } else {
+      NSString* home = NSHomeDirectory();
+      user_dir_ = std::string([[home stringByAppendingPathComponent:@"Library/OfflinePinyin"] UTF8String]);
+    }
     NSString* home = NSHomeDirectory();
-    user_dir_ = std::string([[home stringByAppendingPathComponent:@"Library/OfflinePinyin"] UTF8String]);
     log_dir_ = std::string([[home stringByAppendingPathComponent:@"Library/Logs/OfflinePinyin"] UTF8String]);
 
     std::error_code ec;
@@ -41,8 +47,37 @@ void MacRimeEngine::ResolvePathsLocked() {
   }
 }
 
+void MacRimeEngine::SeedPrebuiltBuildLocked() {
+  std::error_code ec;
+  fs::path src_build = fs::path(shared_dir_) / "build";
+  fs::path dst_build = fs::path(user_dir_) / "build";
+  fs::path src_table = src_build / "mspy.table.bin";
+  fs::path dst_table = dst_build / "mspy.table.bin";
+
+  if (!fs::exists(src_table, ec)) return;
+
+  bool need_seed = !fs::exists(dst_table, ec);
+  if (!need_seed) {
+    auto src_t = fs::last_write_time(src_table, ec);
+    auto dst_t = fs::last_write_time(dst_table, ec);
+    if (!ec && src_t > dst_t) need_seed = true;
+  }
+  if (!need_seed) return;
+
+  fs::create_directories(dst_build, ec);
+  for (const auto& entry : fs::directory_iterator(src_build, ec)) {
+    if (entry.is_regular_file(ec)) {
+      fs::copy_file(entry.path(), dst_build / entry.path().filename(),
+                    fs::copy_options::overwrite_existing, ec);
+    }
+  }
+}
+
 bool MacRimeEngine::InitLocked(bool full_deploy) {
   ResolvePathsLocked();
+  if (!full_deploy) {
+    SeedPrebuiltBuildLocked();
+  }
   if (!plugins_dir_.empty() && fs::exists(plugins_dir_)) {
     setenv("RIME_PLUGINS_DIR", plugins_dir_.c_str(), 1);
   }
@@ -56,7 +91,7 @@ bool MacRimeEngine::InitLocked(bool full_deploy) {
   traits.log_dir = log_dir_.c_str();
   traits.distribution_name = "OfflinePinyin";
   traits.distribution_code_name = "OfflinePinyin";
-  traits.distribution_version = "1.1.0";
+  traits.distribution_version = "1.1.1";
   traits.app_name = "rime.offline_pinyin";
 
   api->setup(&traits);
@@ -65,24 +100,63 @@ bool MacRimeEngine::InitLocked(bool full_deploy) {
     api->join_maintenance_thread();
   }
   initialized_ = true;
+  init_failed_ = false;
   return true;
 }
 
 bool MacRimeEngine::Initialize(bool full_deploy) {
-  std::lock_guard<std::mutex> lock(mu_);
+  std::unique_lock<std::mutex> lock(mu_);
   if (initialized_) return true;
-  return InitLocked(full_deploy);
+  bool ok = InitLocked(full_deploy);
+  if (!ok) init_failed_ = true;
+  ready_cv_.notify_all();
+  return ok;
+}
+
+void MacRimeEngine::StartInitializeAsync(bool full_deploy) {
+  std::unique_lock<std::mutex> lock(mu_);
+  if (initialized_ || initializing_) return;
+  initializing_ = true;
+  init_failed_ = false;
+  lock.unlock();
+
+  if (init_thread_.joinable()) {
+    init_thread_.join();
+  }
+  init_thread_ = std::thread([this, full_deploy]() {
+    std::unique_lock<std::mutex> lk(mu_);
+    bool ok = InitLocked(full_deploy);
+    initializing_ = false;
+    if (!ok) init_failed_ = true;
+    lk.unlock();
+    ready_cv_.notify_all();
+  });
+}
+
+bool MacRimeEngine::WaitReadyLocked(std::unique_lock<std::mutex>& lock, uint32_t timeout_ms) {
+  if (initialized_) return true;
+  if (init_failed_ || !initializing_) return false;
+  ready_cv_.wait_for(lock, std::chrono::milliseconds(timeout_ms),
+                     [this]() { return initialized_ || init_failed_ || !initializing_; });
+  return initialized_;
 }
 
 void MacRimeEngine::Finalize() {
+  if (init_thread_.joinable()) {
+    init_thread_.join();
+  }
   std::lock_guard<std::mutex> lock(mu_);
   if (!initialized_) return;
   RimeApi* api = rime_get_api();
   if (api) api->finalize();
   initialized_ = false;
+  initializing_ = false;
 }
 
 bool MacRimeEngine::Redeploy() {
+  if (init_thread_.joinable()) {
+    init_thread_.join();
+  }
   std::lock_guard<std::mutex> lock(mu_);
   RimeApi* api = rime_get_api();
   if (!api) return false;
@@ -90,12 +164,14 @@ bool MacRimeEngine::Redeploy() {
     api->finalize();
     initialized_ = false;
   }
-  return InitLocked(true);
+  bool ok = InitLocked(true);
+  ready_cv_.notify_all();
+  return ok;
 }
 
 uintptr_t MacRimeEngine::CreateSession() {
-  std::lock_guard<std::mutex> lock(mu_);
-  if (!initialized_) return 0;
+  std::unique_lock<std::mutex> lock(mu_);
+  if (!WaitReadyLocked(lock, 15000)) return 0;
   RimeApi* api = rime_get_api();
   if (!api) return 0;
   RimeSessionId sid = api->create_session();
@@ -159,8 +235,8 @@ void MacRimeEngine::FillStateLocked(uintptr_t sid_val, bool handled,
 
 bool MacRimeEngine::ProcessKey(uintptr_t session_id, int32_t keycode, int32_t mask,
                                MacEngineState& out) {
-  std::lock_guard<std::mutex> lock(mu_);
-  if (!initialized_ || session_id == 0) return false;
+  std::unique_lock<std::mutex> lock(mu_);
+  if (!WaitReadyLocked(lock, 15000) || session_id == 0) return false;
   RimeApi* api = rime_get_api();
   auto sid = static_cast<RimeSessionId>(session_id);
   if (!api || !api->find_session(sid)) return false;
@@ -177,8 +253,8 @@ bool MacRimeEngine::ProcessKey(uintptr_t session_id, int32_t keycode, int32_t ma
 }
 
 bool MacRimeEngine::QueryState(uintptr_t session_id, MacEngineState& out) {
-  std::lock_guard<std::mutex> lock(mu_);
-  if (!initialized_ || session_id == 0) return false;
+  std::unique_lock<std::mutex> lock(mu_);
+  if (!WaitReadyLocked(lock, 15000) || session_id == 0) return false;
   FillStateLocked(session_id, false, {}, out);
   return true;
 }

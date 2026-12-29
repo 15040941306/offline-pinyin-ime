@@ -16,6 +16,7 @@ inline constexpr UINT kCmdTogglePunct = 2002;
 inline constexpr UINT kCmdToggleTrad = 2003;
 inline constexpr UINT kCmdRedeploy = 2004;
 inline constexpr UINT kCmdOpenUserDir = 2005;
+inline constexpr UINT kCmdOpenLogDir = 2008;
 inline constexpr UINT kCmdAbout = 2006;
 inline constexpr UINT kCmdExit = 2007;
 

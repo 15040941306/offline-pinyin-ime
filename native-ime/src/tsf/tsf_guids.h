@@ -39,6 +39,17 @@ inline constexpr GUID kTfCatTipCapSystraySupport = {
 inline constexpr IID kIidTfTextInputProcessorEx = {
     0x6e4e2102, 0xf9cd, 0x433d, {0xb4, 0x96, 0x30, 0x3c, 0xe0, 0x3a, 0x65, 0x07}};
 
+// GUID_COMPARTMENT_KEYBOARD_OPENCLOSE: {58273AAD-01BB-4164-95C6-755BA0B5162D}
+inline constexpr GUID kGuidCompartmentKeyboardOpenClose = {
+    0x58273aad, 0x01bb, 0x4164, {0x95, 0xc6, 0x75, 0x5b, 0xa0, 0xb5, 0x16, 0x2d}};
+
+// GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION: {CCF05DD8-4A87-11D7-A6E2-00065B84435C}
+inline constexpr GUID kGuidCompartmentKeyboardInputModeConversion = {
+    0xccf05dd8, 0x4a87, 0x11d7, {0xa6, 0xe2, 0x00, 0x06, 0x5b, 0x84, 0x43, 0x5c}};
+
+inline constexpr LONG kTfConvModeNative = 0x0001;
+inline constexpr LONG kTfConvModeSymbol = 0x0400;
+
 #ifndef __ITfTextInputProcessorEx_INTERFACE_DEFINED__
 struct ITfTextInputProcessorEx : public ITfTextInputProcessor {
   virtual HRESULT STDMETHODCALLTYPE ActivateEx(ITfThreadMgr* ptim,

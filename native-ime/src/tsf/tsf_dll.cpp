@@ -73,9 +73,9 @@ std::wstring GetDllPath() {
 }
 
 bool RegisterComServer() {
-  std::wstring clsid_key = std::wstring(L"CLSID\\") + kClsidTextServiceStr;
+  std::wstring clsid_key = std::wstring(L"SOFTWARE\\Classes\\CLSID\\") + kClsidTextServiceStr;
   HKEY hkey = nullptr;
-  if (RegCreateKeyExW(HKEY_CLASSES_ROOT, clsid_key.c_str(), 0, nullptr, 0,
+  if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, clsid_key.c_str(), 0, nullptr, 0,
                       KEY_WRITE, nullptr, &hkey, nullptr) != ERROR_SUCCESS) {
     return false;
   }
@@ -102,8 +102,8 @@ bool RegisterComServer() {
 }
 
 void UnregisterComServer() {
-  std::wstring clsid_key = std::wstring(L"CLSID\\") + kClsidTextServiceStr;
-  RegDeleteTreeW(HKEY_CLASSES_ROOT, clsid_key.c_str());
+  std::wstring clsid_key = std::wstring(L"SOFTWARE\\Classes\\CLSID\\") + kClsidTextServiceStr;
+  RegDeleteTreeW(HKEY_LOCAL_MACHINE, clsid_key.c_str());
 }
 
 bool RegisterTsfProfilesAndCategories() {
@@ -135,11 +135,13 @@ bool RegisterTsfProfilesAndCategories() {
   hr = CoCreateInstance(CLSID_TF_CategoryMgr, nullptr, CLSCTX_INPROC_SERVER,
                         IID_ITfCategoryMgr, reinterpret_cast<void**>(&cat_mgr));
   if (SUCCEEDED(hr) && cat_mgr) {
+    // 先清理旧版误注册的无效/无 UI 类别，避免现代宿主屏蔽本输入法自绘候选栏
+    cat_mgr->UnregisterCategory(kClsidTextService, kTfCatCategoryOfTip, kClsidTextService);
+    cat_mgr->UnregisterCategory(kClsidTextService, kTfCatTipCapUiElementEnabled, kClsidTextService);
+
     const GUID cats[] = {
-        kTfCatCategoryOfTip,
         kTfCatTipKeyboard,
         kTfCatTipCapSecureMode,
-        kTfCatTipCapUiElementEnabled,
         kTfCatTipCapInputModeCompartment,
         kTfCatTipCapComless,
         kTfCatTipCapImmersiveSupport,

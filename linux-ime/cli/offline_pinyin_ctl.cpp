@@ -5,7 +5,7 @@
 
 static void PrintUsage() {
   std::printf(
-      "Offline Pinyin IME Controller v1.1.0 (Linux)\n"
+      "Offline Pinyin IME Controller v1.1.1 (Linux)\n"
       "Usage:\n"
       "  offline-pinyin-ctl --deploy [--data-dir DIR] [--user-dir DIR]\n"
       "  offline-pinyin-ctl --smoke-test [--data-dir DIR] [--user-dir DIR]\n"
@@ -24,7 +24,7 @@ int main(int argc, char* argv[]) {
     } else if (std::strcmp(argv[i], "--smoke-test") == 0) {
       do_smoke = true;
     } else if (std::strcmp(argv[i], "--version") == 0) {
-      std::printf("1.1.0\n");
+      std::printf("1.1.1\n");
       return 0;
     } else if (std::strcmp(argv[i], "--data-dir") == 0 && i + 1 < argc) {
       data_dir = argv[++i];

@@ -1,8 +1,10 @@
 #pragma once
 
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace opime {
@@ -37,6 +39,9 @@ class RimeSessionMgr {
 
   bool Initialize(bool full_deploy = false, const std::string& custom_shared_dir = {},
                   const std::string& custom_user_dir = {});
+  // 异步预热，避免 IBus/Fcitx5 首次启动因词库部署超时而中止引擎
+  void StartInitializeAsync(bool full_deploy = false, const std::string& custom_shared_dir = {},
+                            const std::string& custom_user_dir = {});
   void Finalize();
   bool Redeploy();
 
@@ -61,15 +66,21 @@ class RimeSessionMgr {
   ~RimeSessionMgr();
 
   bool InitLocked(bool full_deploy);
+  bool WaitReadyLocked(std::unique_lock<std::mutex>& lock, uint32_t timeout_ms);
+  void SeedPrebuiltBuildLocked();
   void ResolvePathsLocked(const std::string& custom_shared_dir, const std::string& custom_user_dir);
   void FillStateLocked(uintptr_t sid_val, bool handled, const std::string& commit_text,
                        LinuxEngineState& out);
 
   bool initialized_ = false;
+  bool initializing_ = false;
+  bool init_failed_ = false;
   std::string shared_dir_;
   std::string user_dir_;
   std::string log_dir_;
+  std::thread init_thread_;
   mutable std::mutex mu_;
+  std::condition_variable ready_cv_;
 };
 
 }  // namespace opime

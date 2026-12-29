@@ -64,6 +64,7 @@ void TrayIcon::ShowContextMenu() {
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kCmdRedeploy, L"重新部署离线词库");
   AppendMenuW(menu, MF_STRING, kCmdOpenUserDir, L"打开用户配置文件夹");
+  AppendMenuW(menu, MF_STRING, kCmdOpenLogDir, L"打开诊断日志文件夹");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, kCmdAbout, L"关于 离线拼音");
   AppendMenuW(menu, MF_STRING, kCmdExit, L"退出服务");

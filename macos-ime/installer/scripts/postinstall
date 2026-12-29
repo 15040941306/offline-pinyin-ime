@@ -7,11 +7,16 @@ BIN_PATH="${APP_PATH}/Contents/MacOS/OfflinePinyin"
 # 1. 停止旧实例
 killall -9 OfflinePinyin 2>/dev/null || true
 
-# 2. 为当前登录的桌面用户注册输入源并预编译离线词库
+# 2. 在当前登录桌面用户的 Aqua GUI 会话中注册并启用输入源（避免 su - 脱离 Aqua bootstrap 会话）
 CONSOLE_USER="$(stat -f%Su /dev/console 2>/dev/null || true)"
 if [[ -n "${CONSOLE_USER}" && "${CONSOLE_USER}" != "root" && "${CONSOLE_USER}" != "loginwindow" ]]; then
-  su - "${CONSOLE_USER}" -c "\"${BIN_PATH}\" --register" || true
-  su - "${CONSOLE_USER}" -c "\"${BIN_PATH}\" --deploy" || true
+  CONSOLE_UID="$(id -u "${CONSOLE_USER}" 2>/dev/null || true)"
+  if [[ -n "${CONSOLE_UID}" ]]; then
+    launchctl asuser "${CONSOLE_UID}" sudo -u "${CONSOLE_USER}" "${BIN_PATH}" --register || \
+      su - "${CONSOLE_USER}" -c "\"${BIN_PATH}\" --register" || true
+  else
+    su - "${CONSOLE_USER}" -c "\"${BIN_PATH}\" --register" || true
+  fi
 fi
 
 exit 0

@@ -16,6 +16,7 @@ void DllRelease();
 // 100% 原创 Windows TSF 文本服务类（零 ATL/WTL/Weasel 依赖）
 class OfflinePinyinTextService final : public ITfTextInputProcessorEx,
                                        public ITfThreadMgrEventSink,
+                                       public ITfThreadFocusSink,
                                        public ITfKeyEventSink,
                                        public ITfCompositionSink {
  public:
@@ -39,6 +40,10 @@ class OfflinePinyinTextService final : public ITfTextInputProcessorEx,
   STDMETHODIMP OnPushContext(ITfContext* pic) override;
   STDMETHODIMP OnPopContext(ITfContext* pic) override;
 
+  // ITfThreadFocusSink
+  STDMETHODIMP OnSetThreadFocus() override;
+  STDMETHODIMP OnKillThreadFocus() override;
+
   // ITfKeyEventSink
   STDMETHODIMP OnSetFocus(BOOL fForeground) override;
   STDMETHODIMP OnTestKeyDown(ITfContext* pic, WPARAM wParam, LPARAM lParam, BOOL* pfEaten) override;
@@ -55,6 +60,8 @@ class OfflinePinyinTextService final : public ITfTextInputProcessorEx,
 
  private:
   bool EnsureSession();
+  void EnsureKeyboardOpen();
+  void SyncInputModeCompartment(bool ascii_mode);
   bool EvaluateKey(WPARAM wParam, LPARAM lParam, bool is_key_up, EngineStateReply& reply);
   void RequestApplyState(ITfContext* pic, const EngineStateReply& state);
   void EndCompositionIfNeeded(TfEditCookie ec);
@@ -64,13 +71,19 @@ class OfflinePinyinTextService final : public ITfTextInputProcessorEx,
   ITfThreadMgr* thread_mgr_ = nullptr;
   TfClientId client_id_ = TF_CLIENTID_NULL;
   DWORD thread_mgr_sink_cookie_ = TF_INVALID_COOKIE;
+  DWORD thread_focus_sink_cookie_ = TF_INVALID_COOKIE;
 
   ITfComposition* composition_ = nullptr;
   IpcClient ipc_;
   uint64_t session_id_ = 0;
 
   bool has_pending_reply_ = false;
+  WPARAM pending_vk_ = 0;
+  LPARAM pending_lparam_ = 0;
+  bool pending_is_up_ = false;
   EngineStateReply pending_reply_{};
+  bool last_synced_ascii_ = false;
+  bool has_synced_ascii_ = false;
 };
 
 }  // namespace opime

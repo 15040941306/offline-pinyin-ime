@@ -109,9 +109,16 @@ LRESULT CALLBACK ControlWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
           }
           break;
         }
+        case kCmdOpenLogDir: {
+          if (ctx->host) {
+            ShellExecuteW(nullptr, L"explore", ctx->host->GetLogDir().c_str(),
+                          nullptr, nullptr, SW_SHOWNORMAL);
+          }
+          break;
+        }
         case kCmdAbout: {
           MessageBoxW(nullptr,
-                      L"离线拼音输入法 (Offline Pinyin) v1.1.0\n\n"
+                      L"离线拼音输入法 (Offline Pinyin) v1.1.1\n\n"
                       L"• 100% 本地离线运行，零云端上传与遥测\n"
                       L"• 原生 Windows TSF + Direct2D Fluent 界面\n"
                       L"• 核心引擎：librime + 雾凇词库 + 万象离线语法模型\n"
@@ -146,7 +153,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPWSTR lpCmdLine, 
   }
 
   if (cmd.find(L"--deploy") != std::wstring::npos) {
-    // 同步预编译全部离线词库与语法模型索引（由安装程序在安装结束前调用）
+    // 同步预编译全部离线词库与语法模型索引（由安装程序或命令行调用）
     opime::RimeHost host;
     bool ok = host.Initialize(true);
     host.Finalize();
@@ -163,7 +170,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPWSTR lpCmdLine, 
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
   opime::RimeHost host;
-  if (!host.Initialize(false)) {
+  if (!host.LoadRimeDll()) {
     MessageBoxW(nullptr, L"无法加载核心引擎 rime.dll，请重新运行安装程序。",
                 opime::kProductNameZh, MB_OK | MB_ICONERROR);
     if (mutex) CloseHandle(mutex);
@@ -208,8 +215,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrev*/, LPWSTR lpCmdLine, 
     PostMessageW(ctrl_hwnd, opime::kWmShutdown, 0, 0);
   };
 
+  // 先立即启动 Named Pipe 监听（毫秒级就绪），再异步预热 Rime 词库与语法模型
   opime::IpcServer server(host, std::move(cbs));
   server.Start();
+  host.StartInitializeAsync(false);
 
   MSG msg{};
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

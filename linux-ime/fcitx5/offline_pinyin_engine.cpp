@@ -220,7 +220,7 @@ OfflinePinyinEngine::OfflinePinyinEngine(fcitx::Instance* instance)
       factory_([this](fcitx::InputContext& ic) {
         return new OfflinePinyinContextState(this, &ic);
       }) {
-  RimeSessionMgr::Instance().Initialize(false);
+  RimeSessionMgr::Instance().StartInitializeAsync(false);
   instance_->inputContextManager().registerProperty("offlinePinyinState", &factory_);
 }
 

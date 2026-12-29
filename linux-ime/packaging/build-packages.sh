@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LINUX_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${LINUX_DIR}/.." && pwd)"
-VERSION="1.1.0"
+VERSION="1.1.1"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 
 BUILD_DIR="${LINUX_DIR}/build"
@@ -33,10 +33,13 @@ rsync -a \
   --exclude='ibus_rime.custom.yaml' \
   "${REPO_ROOT}/rime/" "${STAGE_DATA}/"
 
-echo "=== [3/5] 执行真实 Linux librime + Lua + Octagram 全链路烟雾测试 ==="
+echo "=== [3/5] 执行真实 Linux librime + Lua + Octagram 全链路烟雾测试并预编译词库缓存 ==="
 SMOKE_USER="$(mktemp -d /tmp/opime_linux_smoke.XXXXXX)"
 trap 'rm -rf "${SMOKE_USER}"' EXIT
 "${BUILD_DIR}/cmake/offline-pinyin-ctl" --smoke-test --data-dir "${STAGE_DATA}" --user-dir "${SMOKE_USER}"
+if [[ -d "${SMOKE_USER}/build" ]]; then
+  cp -a "${SMOKE_USER}/build" "${STAGE_DATA}/build"
+fi
 
 # 准备通用安装目录树（供 .deb 和 .run 共享）
 populate_tree() {
@@ -129,7 +132,7 @@ tar -C "${RUN_STAGE}" -cf - usr | gzip -3 > "${TAR_PAYLOAD}"
 RUN_OUT="${DIST_DIR}/OfflinePinyin-${VERSION}-Linux-x86_64.run"
 cat > "${RUN_OUT}" <<'STUB'
 #!/usr/bin/env bash
-# 离线拼音输入法 (Offline Pinyin IME) v1.1.0 Linux 自解压安装程序
+# 离线拼音输入法 (Offline Pinyin IME) v1.1.1 Linux 自解压安装程序
 set -euo pipefail
 
 if [[ "${EUID}" -ne 0 ]]; then
@@ -138,7 +141,7 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 echo "============================================================"
-echo "  离线拼音输入法 (Offline Pinyin IME) v1.1.0 Linux 安装程序"
+echo "  离线拼音输入法 (Offline Pinyin IME) v1.1.1 Linux 安装程序"
 echo "============================================================"
 
 ARCHIVE_LINE="$(awk '/^__OFFLINE_PINYIN_ARCHIVE_BELOW__$/ {print NR + 1; exit 0;}' "$0")"

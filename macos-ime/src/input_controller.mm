@@ -59,8 +59,16 @@
 }
 
 - (NSRect)queryCaretRectForClient:(id)client {
-  NSRect lineRect = NSMakeRect(200, 400, 2, 22);
-  if ([client respondsToSelector:@selector(attributesForCharacterIndex:lineHeightRectangle:)]) {
+  NSRect lineRect = NSZeroRect;
+  if ([client respondsToSelector:@selector(firstRectForCharacterRange:actualRange:)]) {
+    @try {
+      NSRange actual = NSMakeRange(0, 0);
+      lineRect = [client firstRectForCharacterRange:NSMakeRange(0, 0) actualRange:&actual];
+    } @catch (NSException*) {
+    }
+  }
+  if (NSEqualRects(lineRect, NSZeroRect) &&
+      [client respondsToSelector:@selector(attributesForCharacterIndex:lineHeightRectangle:)]) {
     @try {
       [client attributesForCharacterIndex:0 lineHeightRectangle:&lineRect];
     } @catch (NSException*) {
@@ -224,7 +232,7 @@
   [m addItemWithTitle:@"重新部署离线词库" action:@selector(menuRedeploy:) keyEquivalent:@""];
   [m addItemWithTitle:@"打开用户配置文件夹" action:@selector(menuOpenUserDir:) keyEquivalent:@""];
   [m addItem:[NSMenuItem separatorItem]];
-  [m addItemWithTitle:@"关于 离线拼音 v1.1.0" action:@selector(menuAbout:) keyEquivalent:@""];
+  [m addItemWithTitle:@"关于 离线拼音 v1.1.1" action:@selector(menuAbout:) keyEquivalent:@""];
   return m;
 }
 
@@ -262,7 +270,7 @@
 - (void)menuAbout:(id)sender {
   (void)sender;
   NSAlert* alert = [[NSAlert alloc] init];
-  alert.messageText = @"离线拼音输入法 (Offline Pinyin) v1.1.0";
+  alert.messageText = @"离线拼音输入法 (Offline Pinyin) v1.1.1";
   alert.informativeText =
       @"• 100% 本地离线运行，零云端上传与遥测\n"
       @"• 原生 macOS InputMethodKit + Cocoa Vibrancy 候选栏\n"

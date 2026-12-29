@@ -7,7 +7,7 @@
 
 namespace opime {
 
-// TSF DLL 侧轻量级 Named Pipe 客户端（支持 AppContainer 沙箱、断线自动重连与自动拉起 Core 服务）
+// TSF DLL 侧轻量级 Named Pipe 客户端（支持 AppContainer/LPAC 沙箱、断线自动重连与自动拉起 Core 服务）
 class IpcClient {
  public:
   IpcClient() = default;
@@ -16,6 +16,7 @@ class IpcClient {
   IpcClient(const IpcClient&) = delete;
   IpcClient& operator=(const IpcClient&) = delete;
 
+  void SetPipeNameForTest(const std::wstring& pipe_name) { custom_pipe_name_ = pipe_name; }
   bool EnsureConnected();
   void Disconnect();
 
@@ -32,11 +33,13 @@ class IpcClient {
   bool SendRequest(MsgType type, const void* payload, uint32_t payload_len, EngineStateReply* reply);
   bool ReadExact(void* dst, uint32_t len);
   bool WriteExact(const void* src, uint32_t len);
-  void TryLaunchCoreProcess();
+  bool TryLaunchCoreProcess();
   std::wstring BuildPipeName() const;
 
   HANDLE pipe_ = INVALID_HANDLE_VALUE;
   DWORD last_launch_tick_ = 0;
+  DWORD last_err_log_tick_ = 0;
+  std::wstring custom_pipe_name_;
 };
 
 }  // namespace opime

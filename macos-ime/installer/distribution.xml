@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>离线拼音输入法 1.1.0</title>
+  <title>离线拼音输入法 1.1.1</title>
   <organization>com.offlinepinyin</organization>
   <domains enable_localSystem="true"/>
   <options customize="never" require-scripts="true" hostArchitectures="x86_64,arm64"/>
@@ -15,5 +15,5 @@
   <choice id="com.offlinepinyin.inputmethod.OfflinePinyin" visible="false">
     <pkg-ref id="com.offlinepinyin.inputmethod.OfflinePinyin"/>
   </choice>
-  <pkg-ref id="com.offlinepinyin.inputmethod.OfflinePinyin" version="1.1.0" onConclusion="none">OfflinePinyin-component.pkg</pkg-ref>
+  <pkg-ref id="com.offlinepinyin.inputmethod.OfflinePinyin" version="1.1.1" onConclusion="none">OfflinePinyin-component.pkg</pkg-ref>
 </installer-gui-script>

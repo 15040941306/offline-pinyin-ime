@@ -1,8 +1,10 @@
 #pragma once
 
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace opime {
@@ -35,6 +37,8 @@ class MacRimeEngine {
   static MacRimeEngine& Instance();
 
   bool Initialize(bool full_deploy = false);
+  // 异步初始化，确保 IMKServer 在毫秒级建立 Mach 连接，避免 macOS HIToolbox 超时
+  void StartInitializeAsync(bool full_deploy = false);
   void Finalize();
   bool Redeploy();
 
@@ -56,16 +60,22 @@ class MacRimeEngine {
   ~MacRimeEngine();
 
   bool InitLocked(bool full_deploy);
+  bool WaitReadyLocked(std::unique_lock<std::mutex>& lock, uint32_t timeout_ms);
+  void SeedPrebuiltBuildLocked();
   void ResolvePathsLocked();
   void FillStateLocked(uintptr_t sid, bool handled, const std::string& commit_text,
                        MacEngineState& out);
 
   bool initialized_ = false;
+  bool initializing_ = false;
+  bool init_failed_ = false;
   std::string shared_dir_;
   std::string user_dir_;
   std::string log_dir_;
   std::string plugins_dir_;
+  std::thread init_thread_;
   mutable std::mutex mu_;
+  std::condition_variable ready_cv_;
 };
 
 }  // namespace opime

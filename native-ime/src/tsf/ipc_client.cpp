@@ -1,34 +1,33 @@
 #include "ipc_client.h"
 #include "app_ids.h"
+#include "common/diag_log.h"
+#include <filesystem>
 #include <vector>
 
 namespace opime {
 
-IpcClient::~IpcClient() {
-  Disconnect();
-}
+namespace {
 
-std::wstring IpcClient::BuildPipeName() const {
-  DWORD session_id = 0;
-  ProcessIdToSessionId(GetCurrentProcessId(), &session_id);
-  return std::wstring(kPipePrefix) + std::to_wstring(session_id);
-}
-
-void IpcClient::Disconnect() {
-  if (pipe_ != INVALID_HANDLE_VALUE) {
-    CloseHandle(pipe_);
-    pipe_ = INVALID_HANDLE_VALUE;
+bool ResolveCoreExePath(std::wstring& out_exe, std::wstring& out_dir) {
+  // 1. 优先从当前 DLL/EXE 所在目录定位 OfflinePinyinCore.exe（不依赖注册表，速度更快）
+  HMODULE hmod = nullptr;
+  if (GetModuleHandleExW(
+          GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+          reinterpret_cast<LPCWSTR>(&ResolveCoreExePath), &hmod) && hmod) {
+    wchar_t mod_path[MAX_PATH] = {0};
+    if (GetModuleFileNameW(hmod, mod_path, MAX_PATH) > 0) {
+      std::error_code ec;
+      std::filesystem::path dir = std::filesystem::path(mod_path).parent_path();
+      std::filesystem::path cand = dir / kCoreExeName;
+      if (std::filesystem::exists(cand, ec)) {
+        out_dir = dir.wstring();
+        out_exe = cand.wstring();
+        return true;
+      }
+    }
   }
-}
 
-void IpcClient::TryLaunchCoreProcess() {
-  DWORD now = GetTickCount();
-  if (now - last_launch_tick_ < 2500) {
-    return;
-  }
-  last_launch_tick_ = now;
-
-  // 从 HKLM\Software\OfflinePinyin 读取安装目录并拉起 OfflinePinyinCore.exe
+  // 2. 回退读取 HKLM\Software\OfflinePinyin\InstallDir
   wchar_t install_dir[MAX_PATH] = {0};
   DWORD buf_bytes = sizeof(install_dir);
   DWORD reg_type = 0;
@@ -41,24 +40,63 @@ void IpcClient::TryLaunchCoreProcess() {
                       RRF_RT_REG_SZ, &reg_type, install_dir, &buf_bytes);
   }
   if (rc != ERROR_SUCCESS || install_dir[0] == L'\0') {
-    return;
+    return false;
   }
 
-  std::wstring exe_path = std::wstring(install_dir);
-  if (!exe_path.empty() && exe_path.back() != L'\\') {
-    exe_path.push_back(L'\\');
+  std::filesystem::path dir(install_dir);
+  out_dir = dir.wstring();
+  out_exe = (dir / kCoreExeName).wstring();
+  return true;
+}
+
+}  // namespace
+
+IpcClient::~IpcClient() {
+  Disconnect();
+}
+
+std::wstring IpcClient::BuildPipeName() const {
+  if (!custom_pipe_name_.empty()) {
+    return custom_pipe_name_;
   }
-  exe_path += kCoreExeName;
+  DWORD session_id = 0;
+  ProcessIdToSessionId(GetCurrentProcessId(), &session_id);
+  return std::wstring(kPipePrefix) + std::to_wstring(session_id);
+}
+
+void IpcClient::Disconnect() {
+  if (pipe_ != INVALID_HANDLE_VALUE) {
+    CloseHandle(pipe_);
+    pipe_ = INVALID_HANDLE_VALUE;
+  }
+}
+
+bool IpcClient::TryLaunchCoreProcess() {
+  DWORD now = GetTickCount();
+  if (last_launch_tick_ != 0 && (now - last_launch_tick_) < 3000) {
+    return false;
+  }
+  last_launch_tick_ = now;
+
+  std::wstring exe_path, work_dir;
+  if (!ResolveCoreExePath(exe_path, work_dir)) {
+    DiagLog(L"tsf", "ResolveCoreExePath failed");
+    return false;
+  }
 
   STARTUPINFOW si{};
   si.cb = sizeof(si);
   PROCESS_INFORMATION pi{};
   if (CreateProcessW(exe_path.c_str(), nullptr, nullptr, nullptr, FALSE,
                      DETACHED_PROCESS | CREATE_NO_WINDOW, nullptr,
-                     install_dir, &si, &pi)) {
+                     work_dir.c_str(), &si, &pi)) {
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
+    DiagLog(L"tsf", "Launched OfflinePinyinCore.exe");
+    return true;
   }
+  DiagLog(L"tsf", "CreateProcessW(OfflinePinyinCore.exe) failed: err=%lu", GetLastError());
+  return false;
 }
 
 bool IpcClient::EnsureConnected() {
@@ -67,27 +105,45 @@ bool IpcClient::EnsureConnected() {
   }
 
   std::wstring pipe_name = BuildPipeName();
-  for (int attempt = 0; attempt < 2; ++attempt) {
+  bool launched = false;
+  DWORD last_err = 0;
+
+  for (int attempt = 0; attempt < 35; ++attempt) {
     HANDLE h = CreateFileW(pipe_name.c_str(), GENERIC_READ | GENERIC_WRITE,
                            0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h != INVALID_HANDLE_VALUE) {
-      DWORD mode = PIPE_READMODE_BYTE;
-      SetNamedPipeHandleState(h, &mode, nullptr, nullptr);
       pipe_ = h;
       return true;
     }
 
-    DWORD err = GetLastError();
-    if (err == ERROR_PIPE_BUSY) {
-      WaitNamedPipeW(pipe_name.c_str(), 120);
+    last_err = GetLastError();
+    if (last_err == ERROR_PIPE_BUSY) {
+      WaitNamedPipeW(pipe_name.c_str(), 150);
       continue;
     }
-    if (err == ERROR_FILE_NOT_FOUND && attempt == 0) {
-      TryLaunchCoreProcess();
-      WaitNamedPipeW(pipe_name.c_str(), 400);
-      continue;
+    if (last_err == ERROR_FILE_NOT_FOUND) {
+      if (!launched && custom_pipe_name_.empty()) {
+        launched = TryLaunchCoreProcess();
+        if (!launched) {
+          // 可能是刚启动过或沙箱禁止 CreateProcess，短暂等待已启动中的 Core 创建管道
+          Sleep(60);
+          if (attempt >= 5) break;
+          continue;
+        }
+      }
+      if (launched) {
+        // WaitNamedPipeW 在管道尚未创建时会立即返回 0ms，因此改用短轮询等待 Core 完成建管
+        Sleep(50);
+        continue;
+      }
     }
     break;
+  }
+
+  DWORD now = GetTickCount();
+  if (last_err_log_tick_ == 0 || (now - last_err_log_tick_) > 5000) {
+    last_err_log_tick_ = now;
+    DiagLog(L"tsf", "Connect pipe failed: last_err=%lu (launched=%d)", last_err, launched ? 1 : 0);
   }
   return false;
 }

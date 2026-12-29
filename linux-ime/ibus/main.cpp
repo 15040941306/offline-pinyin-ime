@@ -323,16 +323,10 @@ int main(int argc, char* argv[]) {
   std::signal(SIGINT, OnSignal);
   std::signal(SIGTERM, OnSignal);
 
-  if (!opime::RimeSessionMgr::Instance().Initialize(false)) {
-    std::fprintf(stderr, "ibus-engine-offline-pinyin: failed to initialize librime\n");
-    return 1;
-  }
-
   ibus_init();
   IBusBus* bus = ibus_bus_new();
   if (!bus || !ibus_bus_is_connected(bus)) {
     std::fprintf(stderr, "ibus-engine-offline-pinyin: cannot connect to IBus daemon\n");
-    opime::RimeSessionMgr::Instance().Finalize();
     return 1;
   }
   g_signal_connect(bus, "disconnected", G_CALLBACK(OnBusDisconnected), nullptr);
@@ -346,7 +340,7 @@ int main(int argc, char* argv[]) {
     IBusComponent* comp = ibus_component_new(
         "org.freedesktop.IBus.OfflinePinyin",
         "离线拼音输入法",
-        "1.1.0",
+        "1.1.1",
         "MIT / GPLv3",
         "OfflinePinyin",
         "https://github.com/15040941306/offline-pinyin-ime",
@@ -364,6 +358,9 @@ int main(int argc, char* argv[]) {
                              "us"));
     ibus_bus_register_component(bus, comp);
   }
+
+  // 先完成 IBus 总线名注册，再异步初始化 librime 词库与语法模型，避免 IBus 启动超时
+  opime::RimeSessionMgr::Instance().StartInitializeAsync(false);
 
   ibus_main();
 
