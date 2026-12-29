@@ -1,7 +1,12 @@
 -- tests/test_lua_units.lua
 -- 纯 Lua 单元测试：验证 V 模式数字、人民币大写、日期、时间、算式计算器与 Unicode UTF-8 编码
 
-package.path = "/home/antigravity/rime-mspy/rime/lua/?.lua;" .. package.path
+local rime_dir = os.getenv("RIME_DIR")
+if not rime_dir or rime_dir == "" then
+  local script_dir = (arg and arg[0] and arg[0]:match("^(.*)[/\\]")) or "."
+  rime_dir = script_dir .. "/../rime"
+end
+package.path = rime_dir .. "/lua/?.lua;" .. package.path
 local vmod = require("mspy.v_mode_translator")._internal
 
 local passed = 0

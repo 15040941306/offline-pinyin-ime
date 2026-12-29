@@ -122,11 +122,16 @@ static int candidates_contain_substr(char cands[][256], int count, const char* n
   return -1;
 }
 
-int main(void) {
+int main(int argc, char** argv) {
+  const char* rime_dir = (argc > 1 && argv[1] && argv[1][0]) ? argv[1] : getenv("RIME_DIR");
+  if (!rime_dir || !rime_dir[0]) {
+    rime_dir = "./rime";
+  }
+
   api = rime_get_api();
   RIME_STRUCT(RimeTraits, traits);
   traits.shared_data_dir = "/usr/share/rime-data";
-  traits.user_data_dir = "/home/antigravity/rime-mspy/rime";
+  traits.user_data_dir = rime_dir;
   traits.distribution_name = "rime-mspy-test";
   traits.distribution_code_name = "rime-mspy-test";
   traits.distribution_version = "1.0.0";

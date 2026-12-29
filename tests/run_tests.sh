@@ -4,6 +4,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+export RIME_DIR="${REPO_ROOT}/rime"
 
 echo "=== [1/5] Lua 单元测试 ==="
 lua5.4 "${SCRIPT_DIR}/test_lua_units.lua"
@@ -36,4 +37,4 @@ echo "=== [5/5] librime 端到端行为测试 ==="
 TMP_BIN="$(mktemp /tmp/test_rime_e2e.XXXXXX)"
 trap 'rm -f "${TMP_BIN}"' EXIT
 gcc -O2 -Wall -Werror "${SCRIPT_DIR}/test_rime_e2e.c" -lrime -o "${TMP_BIN}"
-"${TMP_BIN}"
+"${TMP_BIN}" "${REPO_ROOT}/rime"
