@@ -111,7 +111,7 @@ LRESULT CALLBACK ControlWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
         }
         case kCmdAbout: {
           MessageBoxW(nullptr,
-                      L"离线拼音输入法 (Offline Pinyin) v1.0.0\n\n"
+                      L"离线拼音输入法 (Offline Pinyin) v1.1.0\n\n"
                       L"• 100% 本地离线运行，零云端上传与遥测\n"
                       L"• 原生 Windows TSF + Direct2D Fluent 界面\n"
                       L"• 核心引擎：librime + 雾凇词库 + 万象离线语法模型\n"

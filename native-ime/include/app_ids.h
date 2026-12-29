@@ -8,8 +8,8 @@ namespace opime {
 inline constexpr const wchar_t* kProductNameZh = L"离线拼音";
 inline constexpr const wchar_t* kProductNameEn = L"Offline Pinyin";
 inline constexpr const char* kProductCodeName = "OfflinePinyin";
-inline constexpr const char* kProductVersion = "1.0.0";
-inline constexpr const wchar_t* kProductVersionW = L"1.0.0";
+inline constexpr const char* kProductVersion = "1.1.0";
+inline constexpr const wchar_t* kProductVersionW = L"1.1.0";
 
 inline constexpr const wchar_t* kRegAppKey = L"Software\\OfflinePinyin";
 inline constexpr const wchar_t* kUserDataFolderName = L"OfflinePinyin";

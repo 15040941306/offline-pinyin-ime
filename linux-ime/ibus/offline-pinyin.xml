@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+  <name>org.freedesktop.IBus.OfflinePinyin</name>
+  <description>离线拼音输入法 (Offline Pinyin IME)</description>
+  <exec>/usr/libexec/ibus-engine-offline-pinyin --ibus</exec>
+  <version>1.1.0</version>
+  <author>OfflinePinyin</author>
+  <license>MIT</license>
+  <homepage>https://github.com/15040941306/offline-pinyin-ime</homepage>
+  <textdomain>offline-pinyin</textdomain>
+  <engines>
+    <engine>
+      <name>offline-pinyin</name>
+      <language>zh_CN</language>
+      <license>MIT</license>
+      <author>OfflinePinyin</author>
+      <icon>/usr/share/icons/hicolor/256x256/apps/offline-pinyin.png</icon>
+      <layout>us</layout>
+      <longname>离线拼音</longname>
+      <description>完全离线中文全拼输入法（对齐微软拼音行为）</description>
+      <rank>90</rank>
+      <symbol>拼</symbol>
+    </engine>
+  </engines>
+</component>

@@ -1,0 +1,17 @@
+#!/bin/bash
+set -e
+
+APP_PATH="/Library/Input Methods/OfflinePinyin.app"
+BIN_PATH="${APP_PATH}/Contents/MacOS/OfflinePinyin"
+
+# 1. 停止旧实例
+killall -9 OfflinePinyin 2>/dev/null || true
+
+# 2. 为当前登录的桌面用户注册输入源并预编译离线词库
+CONSOLE_USER="$(stat -f%Su /dev/console 2>/dev/null || true)"
+if [[ -n "${CONSOLE_USER}" && "${CONSOLE_USER}" != "root" && "${CONSOLE_USER}" != "loginwindow" ]]; then
+  su - "${CONSOLE_USER}" -c "\"${BIN_PATH}\" --register" || true
+  su - "${CONSOLE_USER}" -c "\"${BIN_PATH}\" --deploy" || true
+fi
+
+exit 0

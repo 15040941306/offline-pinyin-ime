@@ -4,6 +4,8 @@ rime/user.yaml
 rime/installation.yaml
 rime/*.userdb/
 native-ime/build/
+macos-ime/build/
+linux-ime/build/
 dist/
 third_party/
 

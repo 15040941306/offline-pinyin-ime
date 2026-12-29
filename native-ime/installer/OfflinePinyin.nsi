@@ -10,7 +10,7 @@ Unicode true
 
 !define APP_NAME "离线拼音"
 !define APP_NAME_EN "Offline Pinyin"
-!define APP_VERSION "1.0.0"
+!define APP_VERSION "1.1.0"
 !define APP_PUBLISHER "OfflinePinyin"
 !define REG_APP_KEY "Software\OfflinePinyin"
 !define REG_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\OfflinePinyin"
@@ -25,7 +25,7 @@ RequestExecutionLevel admin
 SetCompressor lzma
 
 ; 版本元信息
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey /LANG=2052 "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=2052 "CompanyName" "${APP_PUBLISHER}"
 VIAddVersionKey /LANG=2052 "FileDescription" "${APP_NAME} 独立离线安装程序"
