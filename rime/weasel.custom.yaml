@@ -1,0 +1,106 @@
+# Weasel (小狼毫) custom configuration — Windows 11 微软拼音 Fluent 风格
+# encoding: utf-8
+# 注意：Weasel 配色使用 BGR 格式 (0xBBGGRR 或 0xAABBGGRR)
+
+patch:
+  show_notifications: true
+  show_notifications_time: 1000
+  global_ascii: false  # 按应用窗口独立记忆中英文状态（对齐 Windows 10/11 微软拼音）
+
+  app_options:
+    firefox.exe:
+      inline_preedit: true
+    cmd.exe:
+      ascii_mode: true
+    powershell.exe:
+      ascii_mode: true
+    pwsh.exe:
+      ascii_mode: true
+    windowsterminal.exe:
+      ascii_mode: true
+    wt.exe:
+      ascii_mode: true
+
+  style:
+    color_scheme: win11_mspy_light
+    color_scheme_dark: win11_mspy_dark
+
+    font_face: "Microsoft YaHei UI, Segoe UI, Segoe UI Emoji, Segoe UI Symbol"
+    label_font_face: "Segoe UI, Microsoft YaHei UI"
+    comment_font_face: "Segoe UI, Microsoft YaHei UI"
+    font_point: 13
+    label_font_point: 12
+    comment_font_point: 11
+
+    inline_preedit: true
+    preedit_type: composition
+    horizontal: true
+    fullscreen: false
+    vertical_text: false
+
+    # Windows 11 微软拼音标签样式（无点号，如 "1 你好"）+ 左侧蓝色指示竖条
+    label_format: "%s"
+    mark_text: ""
+    enhanced_position: true
+    display_tray_icon: false
+    paging_on_scroll: true
+    hover_type: semi_hilite
+    candidate_abbreviate_length: 30
+
+    layout:
+      align_type: center
+      border_width: 1
+      margin_x: 10
+      margin_y: 8
+      spacing: 10
+      candidate_spacing: 18
+      hilite_spacing: 6
+      hilite_padding: 6
+      hilite_padding_x: 10
+      hilite_padding_y: 5
+      corner_radius: 8
+      round_corner: 6
+      shadow_radius: 6
+      shadow_offset_x: 0
+      shadow_offset_y: 3
+
+  preset_color_schemes:
+    win11_mspy_light:
+      name: "微软拼音 Win11 浅色 / Fluent Light"
+      author: "rime-mspy"
+      back_color: 0xF9F9F9                  # #F9F9F9 窗口底色
+      border_color: 0xE5E5E5                # #E5E5E5 细边框
+      shadow_color: 0x22000000              # 柔和阴影
+      text_color: 0x1A1A1A                  # #1A1A1A 编码文字
+      hilited_text_color: 0x1A1A1A
+      hilited_back_color: 0xF9F9F9
+      candidate_text_color: 0x1A1A1A        # #1A1A1A 候选字
+      label_color: 0x5C5C5C                 # #5C5C5C 候选序号
+      comment_text_color: 0x6B6B6B          # #6B6B6B 注释/注音
+      hilited_candidate_text_color: 0x000000
+      hilited_candidate_label_color: 0x3A3A3A
+      hilited_candidate_comment_text_color: 0x555555
+      hilited_candidate_back_color: 0xEFEFEF # #EFEFEF 选中项高亮块
+      hilited_mark_color: 0xC06700          # #0067C0 Win11 强调蓝左侧竖条
+      prevpage_color: 0x5C5C5C
+      nextpage_color: 0x5C5C5C
+
+    win11_mspy_dark:
+      name: "微软拼音 Win11 深色 / Fluent Dark"
+      author: "rime-mspy"
+      back_color: 0x2C2C2C                  # #2C2C2C 深色窗口底色
+      border_color: 0x424242                # #424242 深色边框
+      shadow_color: 0x48000000
+      text_color: 0xFFFFFF
+      hilited_text_color: 0xFFFFFF
+      hilited_back_color: 0x2C2C2C
+      candidate_text_color: 0xF5F5F5
+      label_color: 0xADADAD
+      comment_text_color: 0x9E9E9E
+      hilited_candidate_text_color: 0xFFFFFF
+      hilited_candidate_label_color: 0xD8D8D8
+      hilited_candidate_comment_text_color: 0xC8C8C8
+      hilited_candidate_back_color: 0x3D3D3D # #3D3D3D 选中项高亮块
+      hilited_mark_color: 0xFFCD60          # #60CDFF Win11 深色强调青蓝竖条
+      prevpage_color: 0xADADAD
+      nextpage_color: 0xADADAD

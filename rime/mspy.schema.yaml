@@ -1,0 +1,330 @@
+# Rime schema — 微软拼音高仿离线方案 (rime-mspy)
+# encoding: utf-8
+#
+# 设计目标：
+#   1. 100% 离线运行：集成雾凇拼音大词库 + 万象离线语法模型 (wanxiang-lts-zh-hans.gram)
+#   2. 行为完全对齐 Windows 10/11 微软拼音：
+#      - Shift 单击切中英文，打字中按 Shift 上屏原始字母并切英文
+#      - Enter 上屏原始英文/拼音编码，Space 上屏首选，1-5 选词，-/= 翻页
+#      - Ctrl+. 切中英标点，Shift+Space 切全半角，Ctrl+Shift+F 切简繁
+#      - 中文标点全部直出、成对引号自动配对、数字后 . / : 智能保持半角
+#      - 完整 U 模式（笔画 h/s/p/n/d/z + 拆字反查注音 + 分类符号）
+#      - 完整 V 模式（中文数字、人民币大写、日期时间、算式计算器、Unicode 编码、a-e 选词）
+#      - 常规拼音输入 rq/riqi、sj/shijian、xq/xingqi 动态输出当前日期/时间/星期
+
+schema:
+  schema_id: mspy
+  name: 微软拼音
+  version: "1.0.0"
+  author:
+    - rime-mspy
+  description: |
+    基于 Rime 的完全离线中文全拼输入法，按键、标点、U/V 模式、
+    整句体验与视觉样式高度还原 Windows 10/11 内置微软拼音输入法。
+  dependencies:
+    - melt_eng
+    - radical_pinyin
+    - mspy_stroke
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中, 英 ]
+  - name: ascii_punct
+    reset: 0
+    states: [ 。，, ., ]
+  - name: full_shape
+    reset: 0
+    states: [ 半角, 全角 ]
+  - name: traditionalization
+    reset: 0
+    states: [ 简, 繁 ]
+  - name: emoji
+    reset: 0
+    states: [ 关, 颜 ]
+
+engine:
+  processors:
+    - ascii_composer
+    - lua_processor@*mspy.v_mode_processor
+    - lua_processor@*mspy.smart_punct_processor
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - affix_segmentor@u_mode
+    - affix_segmentor@v_mode
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - script_translator
+    - table_translator@custom_phrase
+    - table_translator@melt_eng
+    - table_translator@cn_en
+    - table_translator@u_stroke
+    - table_translator@u_radical
+    - lua_translator@*mspy.u_mode_translator
+    - lua_translator@*mspy.v_mode_translator
+    - lua_translator@*mspy.datetime_translator
+  filters:
+    - reverse_lookup_filter@u_reverse_lookup
+    - lua_filter@*mspy.v_mode_filter
+    - lua_filter@*mspy.reduce_english_filter
+    - lua_filter@*mspy.autocap_filter
+    - simplifier@traditionalize
+    - simplifier@emoji
+    - uniquifier
+
+# 离线语法模型（Octagram）：显著提升长句、日常口语整句准确率
+# 需要 librime-plugin-octagram（Windows 小狼毫、macOS 鼠须管默认内置；Linux 请安装 librime-plugin-octagram）
+grammar:
+  language: wanxiang-lts-zh-hans
+  collocation_max_length: 6
+  collocation_min_length: 2
+  collocation_penalty: -14
+  non_collocation_penalty: -6
+  weak_collocation_penalty: -100
+  rear_penalty: -18
+
+# 主翻译器：全拼 + 离线语法模型
+translator:
+  dictionary: mspy
+  contextual_suggestions: false
+  max_homophones: 8
+  initial_quality: 1.2
+  preedit_format:
+    - xform/([jqxy])v/$1u/
+    - xform/([nl])v/$1v/
+    - xform/([nl])ue/$1ve/
+    - xform/(?<=[A-Z])\s(?=[A-Z])//
+
+# 英文混输翻译器（权重低于中文拼音，避免英文短词抢占中文首选）
+melt_eng:
+  dictionary: melt_eng
+  enable_sentence: false
+  enable_user_dict: false
+  initial_quality: 1.0
+  comment_format:
+    - xform/.*//
+
+# 常见中英混合词（如 B站、iPhone、WiFi）
+cn_en:
+  dictionary: ""
+  user_dict: en_dicts/cn_en
+  db_class: stabledb
+  enable_completion: true
+  enable_sentence: false
+  initial_quality: 0.8
+  comment_format:
+    - xform/^.+$//
+
+# 自定义短语（等价于微软拼音“用户自定义短语”）
+custom_phrase:
+  dictionary: ""
+  user_dict: custom_phrase
+  db_class: stabledb
+  enable_completion: false
+  enable_sentence: false
+  initial_quality: 99
+
+# U 模式配置（笔画 h/s/p/n/d/z + 部件拆字 + 分类符号）
+u_mode:
+  tag: u_mode
+  prefix: "u"
+  tips: "〔U模式：笔画/拆字〕"
+
+u_stroke:
+  tag: u_mode
+  dictionary: mspy_stroke
+  prism: mspy_stroke
+  enable_user_dict: false
+  enable_sentence: false
+  enable_completion: true
+  initial_quality: 1.2
+  comment_format:
+    - xform/^.*$//
+
+u_radical:
+  tag: u_mode
+  dictionary: radical_pinyin
+  enable_user_dict: false
+  enable_sentence: false
+  enable_completion: true
+  initial_quality: 1.0
+  comment_format:
+    - xform/^.*$//
+
+# U 模式反查注音（类似微软拼音在拆字/笔画候选旁显示读音）
+u_reverse_lookup:
+  tags: [ u_mode ]
+  dictionary: mspy
+  overwrite_comment: false
+  comment_format:
+    - xform/ /·/
+    - xform/^/(/
+    - xform/$/)/
+
+# V 模式配置（数字、人民币大写、日期时间、算式计算器、Unicode 编码、符号）
+v_mode:
+  tag: v_mode
+  prefix: "v"
+  tips: "〔V模式〕"
+
+# 降低容易与全拼冲突的短英文词排序，确保中文始终为第一候选
+reduce_english_filter:
+  mode: all
+  idx: 2
+  words:
+    - rug
+    - bus
+    - pan
+    - can
+    - man
+    - fan
+    - pin
+    - win
+    - sun
+    - run
+    - she
+    - her
+    - his
+    - the
+    - and
+    - for
+    - are
+    - but
+    - not
+    - you
+    - all
+    - any
+    - one
+    - out
+    - day
+    - get
+    - has
+    - him
+    - how
+    - its
+    - may
+    - new
+    - now
+    - old
+    - see
+    - two
+    - way
+    - who
+    - boy
+    - did
+    - let
+    - put
+    - say
+    - too
+    - use
+
+# 简繁切换（Ctrl+Shift+F）
+traditionalize:
+  option_name: traditionalization
+  opencc_config: s2t.json
+  tips: none
+  tags: [ abc ]
+
+# Emoji 开关（默认关闭以保持纯净微软拼音体验，可在 F4 菜单开启）
+emoji:
+  option_name: emoji
+  opencc_config: emoji.json
+  inherit_comment: false
+  tags: [ abc ]
+
+# 标点符号（继承 default.yaml 的 Windows 微软拼音直出标点表）
+punctuator:
+  import_preset: default
+
+# 快捷键（继承 default.yaml 的 Windows 微软拼音快捷键）
+key_binder:
+  import_preset: default
+
+# 特殊模式识别
+recognizer:
+  import_preset: default
+  patterns:
+    u_mode: "^u[a-z]*$"
+    v_mode: "^v.*$"
+
+# 编辑器按键（核心：Enter 直接上屏原始英文/拼音编码，Space 上屏首选）
+editor:
+  bindings:
+    space: confirm
+    Return: commit_raw_input
+    Shift+Return: commit_script_text
+    BackSpace: revert
+    Delete: delete
+    Control+BackSpace: back_syllable
+    Control+Delete: delete_candidate
+    Escape: cancel
+
+# 拼写与容错规则（贴近 Windows 微软拼音全拼习惯）
+speller:
+  alphabet: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  initials: zyxwvutsrqponmlkjihgfedcbaZYXWVUTSRQPONMLKJIHGFEDCBA
+  delimiter: " '"
+  algebra:
+    # 简拼支持（单声母及 zh/ch/sh 整体声母）
+    - erase/^hm$/
+    - erase/^m$/
+    - erase/^n$/
+    - erase/^ng$/
+    - abbrev/^([a-z]).+$/$1/
+    - abbrev/^([zcs]h).+$/$1/
+
+    # v / u 兼容（支持 lv/nv/lve/nve 以及误输 ju/qu/xu/yu 为 jv/qv/xv/yv）
+    - derive/^([nl])ve$/$1ue/
+    - derive/^([nl])ue$/$1ve/
+    - derive/^([jqxy])u/$1v/
+    - derive/^([jqxy])v/$1u/
+
+    # 微软拼音常见按键误顺容错（不引入干扰简拼的激进规则）
+    - derive/^([wghk])ai$/$1ia/
+    - derive/([wfghkz])ei$/$1ie/
+    - derive/([jqx])ie$/$1ei/
+    - derive/([rtypsdghklzcbnm])ao$/$1oa/
+    - derive/([ypfm])ou$/$1uo/
+    - derive/([wrtypsdfghklzcbnm])ang$/$1nag/
+    - derive/([wrtypsdfghklzcbnm])ang$/$1agn/
+    - derive/([wrtpsdfghklzcbnm])eng$/$1neg/
+    - derive/([wrtpsdfghklzcbnm])eng$/$1egn/
+    - derive/([qtypdjlxbnm])ing$/$1nig/
+    - derive/([qtypdjlxbnm])ing$/$1ign/
+    - derive/([rtysdghklzcn])ong$/$1nog/
+    - derive/([rtysdghklzcn])ong$/$1ogn/
+    - derive/([qtpdjlxbnm])iao$/$1ioa/
+    - derive/([rtsghkzc])ui$/$1iu/
+    - derive/([qjlxnm])iu$/$1ui/
+    - derive/([qjlxn])iang$/$1aing/
+    - derive/([g|k|h|zh|sh])ua$/$1au/
+    - derive/([g|h|k|zh|ch|sh])uai$/$1aui/
+    - derive/([qrtysdghjklzxcn])uan$/$1aun/
+    - derive/([nlyjqx])ue$/$1eu/
+    - derive/([g|h|k|zh|ch|sh])uang$/$1aung/
+    - derive/([jqx])iong$/$1oing/
+
+    # === 模糊音（默认关闭，与微软拼音默认一致；需要时取消注释并重新部署）===
+    # - derive/^([zcs])h/$1/
+    # - derive/^([zcs])([^h])/$1h$2/
+    # - derive/^l/n/
+    # - derive/^n/l/
+    # - derive/^f/h/
+    # - derive/^h/f/
+    # - derive/ang$/an/
+    # - derive/an$/ang/
+    # - derive/eng$/en/
+    # - derive/en$/eng/
+    # - derive/in$/ing/
+    # - derive/ing$/in/

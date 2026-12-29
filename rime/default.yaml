@@ -1,0 +1,161 @@
+# Rime default settings — 微软拼音高仿离线方案 (rime-mspy)
+# encoding: utf-8
+
+# 保证高于各平台共享目录中的 default.yaml 版本号
+config_version: '2026-12-29'
+
+schema_list:
+  - schema: mspy  # 微软拼音（全拼离线高仿）
+
+menu:
+  page_size: 5  # Windows 微软拼音默认每页 5 个候选
+
+switcher:
+  caption: "〔微软拼音设置〕"
+  hotkeys:
+    - F4
+    - Control+grave
+    - Control+Shift+grave
+  save_options:
+    - ascii_punct
+    - full_shape
+    - traditionalization
+    - emoji
+  fold_options: false
+  abbreviate_options: false
+  option_list_separator: " / "
+
+# 中英文切换（完全对齐 Windows 10/11 微软拼音）
+# - 左/右 Shift 单击切换中英文；打字中途按 Shift 上屏已输入的原始字母并切英文
+# - Caps Lock 保持标准大写锁定行为；打字中途按 Caps Lock 上屏原始字母
+ascii_composer:
+  good_old_caps_lock: true
+  switch_key:
+    Caps_Lock: commit_code
+    Shift_L: commit_code
+    Shift_R: commit_code
+    Control_L: noop
+    Control_R: noop
+
+# 预编辑区光标移动
+navigator:
+  bindings:
+    Left: left_by_char
+    Right: right_by_char
+    Shift+Left: left_by_syllable
+    Shift+Right: right_by_syllable
+    Home: home
+    End: end
+
+# 标点符号映射（100% 对齐 Windows 10/11 微软拼音，全部直出不弹候选菜单）
+# 注：数字后的 . 和 : 保持半角由 lua/mspy/smart_punct_processor.lua 全版本兼容实现
+punctuator:
+  digit_separators: ".:"
+  full_shape:
+    ' ' : { commit: '　' }
+    ',' : { commit: '，' }
+    '.' : { commit: '。' }
+    '<' : { commit: '《' }
+    '>' : { commit: '》' }
+    '/' : { commit: '／' }
+    '?' : { commit: '？' }
+    ';' : { commit: '；' }
+    ':' : { commit: '：' }
+    '''' : { pair: [ '‘', '’' ] }
+    '"' : { pair: [ '“', '”' ] }
+    '\' : { commit: '、' }
+    '|' : { commit: '｜' }
+    '`' : { commit: '·' }
+    '~' : { commit: '～' }
+    '!' : { commit: '！' }
+    '@' : { commit: '＠' }
+    '#' : { commit: '＃' }
+    '%' : { commit: '％' }
+    '$' : { commit: '￥' }
+    '^' : { commit: '……' }
+    '&' : { commit: '＆' }
+    '*' : { commit: '＊' }
+    '(' : { commit: '（' }
+    ')' : { commit: '）' }
+    '-' : { commit: '－' }
+    '_' : { commit: '——' }
+    '+' : { commit: '＋' }
+    '=' : { commit: '＝' }
+    '[' : { commit: '【' }
+    ']' : { commit: '】' }
+    '{' : { commit: '｛' }
+    '}' : { commit: '｝' }
+  half_shape:
+    ',' : '，'
+    '.' : '。'
+    '<' : '《'
+    '>' : '》'
+    '/' : '/'
+    '?' : '？'
+    ';' : '；'
+    ':' : '：'
+    '''' : { pair: [ '‘', '’' ] }
+    '"' : { pair: [ '“', '”' ] }
+    '\' : '、'
+    '|' : '|'
+    '`' : '·'
+    '~' : '~'
+    '!' : '！'
+    '@' : '@'
+    '#' : '#'
+    '%' : '%'
+    '$' : '￥'
+    '^' : '……'
+    '&' : '&'
+    '*' : '*'
+    '(' : '（'
+    ')' : '）'
+    '-' : '-'
+    '_' : '——'
+    '+' : '+'
+    '=' : '='
+    '[' : '【'
+    ']' : '】'
+    '{' : '{'
+    '}' : '}'
+
+recognizer:
+  patterns:
+    email: "^[A-Za-z][-_.0-9A-Za-z]*@.*$"
+    url: "^(www[.]|https?:|ftp[.:]|mailto:|file:).*$"
+    underscore: "^[A-Za-z]+_.*"
+
+# 快捷键（完全对齐 Windows 10/11 微软拼音）
+key_binder:
+  bindings:
+    # 翻页：- / =（微软拼音默认翻页键，不占用 , / . 以便句末直接上屏标点）
+    - { when: has_menu, accept: minus, send: Page_Up }
+    - { when: has_menu, accept: equal, send: Page_Down }
+
+    # Tab / Shift+Tab 按音节移动光标
+    - { when: composing, accept: Shift+Tab, send: Shift+Left }
+    - { when: composing, accept: Tab, send: Shift+Right }
+
+    # 微软拼音标准功能快捷键
+    - { when: always, accept: Control+period, toggle: ascii_punct }        # Ctrl+. 切换中英文标点
+    - { when: always, accept: Shift+space, toggle: full_shape }            # Shift+Space 切换全角/半角
+    - { when: always, accept: Control+Shift+F, toggle: traditionalization } # Ctrl+Shift+F 切换简繁
+    - { when: always, accept: Control+Shift+f, toggle: traditionalization }
+
+    # 小键盘映射（组合键与 V 模式数字/算式兼容）
+    - { when: composing, accept: KP_0, send: 0 }
+    - { when: composing, accept: KP_1, send: 1 }
+    - { when: composing, accept: KP_2, send: 2 }
+    - { when: composing, accept: KP_3, send: 3 }
+    - { when: composing, accept: KP_4, send: 4 }
+    - { when: composing, accept: KP_5, send: 5 }
+    - { when: composing, accept: KP_6, send: 6 }
+    - { when: composing, accept: KP_7, send: 7 }
+    - { when: composing, accept: KP_8, send: 8 }
+    - { when: composing, accept: KP_9, send: 9 }
+    - { when: composing, accept: KP_Decimal, send: period }
+    - { when: composing, accept: KP_Add, send: plus }
+    - { when: composing, accept: KP_Subtract, send: minus }
+    - { when: composing, accept: KP_Multiply, send: asterisk }
+    - { when: composing, accept: KP_Divide, send: slash }
+    - { when: composing, accept: KP_Enter, send: Return }

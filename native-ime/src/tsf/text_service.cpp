@@ -1,0 +1,499 @@
+#include "text_service.h"
+#include "keymap.h"
+#include "common/utf_util.h"
+#include <utility>
+
+namespace opime {
+namespace {
+
+// 轻量级 TSF 编辑会话对象，用于安全写入预编辑串/提交文本并读取光标屏幕坐标
+class StateEditSession final : public ITfEditSession {
+ public:
+  StateEditSession(OfflinePinyinTextService* service, ITfContext* context, EngineStateReply state)
+      : service_(service), context_(context), state_(std::move(state)) {
+    service_->AddRef();
+    context_->AddRef();
+  }
+
+  ~StateEditSession() {
+    if (context_) context_->Release();
+    if (service_) service_->Release();
+  }
+
+  STDMETHODIMP QueryInterface(REFIID riid, void** ppvObj) override {
+    if (!ppvObj) return E_INVALIDARG;
+    *ppvObj = nullptr;
+    if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, IID_ITfEditSession)) {
+      *ppvObj = static_cast<ITfEditSession*>(this);
+      AddRef();
+      return S_OK;
+    }
+    return E_NOINTERFACE;
+  }
+
+  STDMETHODIMP_(ULONG) AddRef() override { return ++ref_count_; }
+  STDMETHODIMP_(ULONG) Release() override {
+    ULONG c = --ref_count_;
+    if (c == 0) delete this;
+    return c;
+  }
+
+  STDMETHODIMP DoEditSession(TfEditCookie ec) override {
+    service_->ApplyStateInEditSession(ec, context_, state_);
+    return S_OK;
+  }
+
+ private:
+  std::atomic<LONG> ref_count_{1};
+  OfflinePinyinTextService* service_;
+  ITfContext* context_;
+  EngineStateReply state_;
+};
+
+uint32_t ResolveExtendedVk(WPARAM wParam, LPARAM lParam) {
+  UINT sc = static_cast<UINT>((lParam >> 16) & 0xFF);
+  bool extended = ((lParam >> 24) & 1) != 0;
+  if (wParam == VK_SHIFT) {
+    UINT mapped = MapVirtualKeyW(sc, MAPVK_VSC_TO_VK_EX);
+    if (mapped == VK_LSHIFT || mapped == VK_RSHIFT) return mapped;
+    return (sc == 0x36) ? VK_RSHIFT : VK_LSHIFT;
+  }
+  if (wParam == VK_CONTROL) return extended ? VK_RCONTROL : VK_LCONTROL;
+  if (wParam == VK_MENU) return extended ? VK_RMENU : VK_LMENU;
+  return static_cast<uint32_t>(wParam);
+}
+
+uint32_t QueryAsciiChar(WPARAM wParam, LPARAM lParam, const BYTE key_state[256]) {
+  // Ctrl/Alt 按下时不依赖 ToUnicodeEx，交由 keymap 按 VK 规则映射快捷键
+  if ((key_state[VK_CONTROL] & 0x80) || (key_state[VK_MENU] & 0x80)) {
+    return 0;
+  }
+  UINT sc = static_cast<UINT>((lParam >> 16) & 0xFF);
+  WCHAR buf[4] = {0};
+  int ret = ToUnicodeEx(static_cast<UINT>(wParam), sc, key_state, buf, 4, 0, GetKeyboardLayout(0));
+  if (ret == 1 && buf[0] >= 0x20 && buf[0] <= 0x7E) {
+    return static_cast<uint32_t>(buf[0]);
+  }
+  return 0;
+}
+
+}  // namespace
+
+OfflinePinyinTextService::OfflinePinyinTextService() {
+  DllAddRef();
+}
+
+OfflinePinyinTextService::~OfflinePinyinTextService() {
+  if (composition_) {
+    composition_->Release();
+    composition_ = nullptr;
+  }
+  if (session_id_ != 0) {
+    ipc_.DestroySession(session_id_);
+    session_id_ = 0;
+  }
+  DllRelease();
+}
+
+STDMETHODIMP OfflinePinyinTextService::QueryInterface(REFIID riid, void** ppvObj) {
+  if (!ppvObj) return E_INVALIDARG;
+  *ppvObj = nullptr;
+  if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, IID_ITfTextInputProcessor) ||
+      IsEqualIID(riid, kIidTfTextInputProcessorEx)) {
+    *ppvObj = static_cast<ITfTextInputProcessorEx*>(this);
+  } else if (IsEqualIID(riid, IID_ITfThreadMgrEventSink)) {
+    *ppvObj = static_cast<ITfThreadMgrEventSink*>(this);
+  } else if (IsEqualIID(riid, IID_ITfKeyEventSink)) {
+    *ppvObj = static_cast<ITfKeyEventSink*>(this);
+  } else if (IsEqualIID(riid, IID_ITfCompositionSink)) {
+    *ppvObj = static_cast<ITfCompositionSink*>(this);
+  } else {
+    return E_NOINTERFACE;
+  }
+  AddRef();
+  return S_OK;
+}
+
+STDMETHODIMP_(ULONG) OfflinePinyinTextService::AddRef() {
+  return ++ref_count_;
+}
+
+STDMETHODIMP_(ULONG) OfflinePinyinTextService::Release() {
+  ULONG c = --ref_count_;
+  if (c == 0) {
+    delete this;
+  }
+  return c;
+}
+
+STDMETHODIMP OfflinePinyinTextService::Activate(ITfThreadMgr* ptim, TfClientId tid) {
+  return ActivateEx(ptim, tid, 0);
+}
+
+STDMETHODIMP OfflinePinyinTextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD /*dwFlags*/) {
+  if (!ptim) return E_INVALIDARG;
+  thread_mgr_ = ptim;
+  thread_mgr_->AddRef();
+  client_id_ = tid;
+
+  // 注册焦点与文档管理器回调
+  ITfSource* src = nullptr;
+  if (SUCCEEDED(thread_mgr_->QueryInterface(IID_ITfSource, reinterpret_cast<void**>(&src))) && src) {
+    src->AdviseSink(IID_ITfThreadMgrEventSink, static_cast<ITfThreadMgrEventSink*>(this),
+                    &thread_mgr_sink_cookie_);
+    src->Release();
+  }
+
+  // 注册键盘事件回调
+  ITfKeystrokeMgr* ks = nullptr;
+  if (SUCCEEDED(thread_mgr_->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(&ks))) && ks) {
+    ks->AdviseKeyEventSink(client_id_, static_cast<ITfKeyEventSink*>(this), TRUE);
+    ks->Release();
+  }
+
+  EnsureSession();
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::Deactivate() {
+  if (composition_) {
+    composition_->Release();
+    composition_ = nullptr;
+  }
+  if (session_id_ != 0) {
+    ipc_.FocusOut(session_id_);
+    ipc_.DestroySession(session_id_);
+    session_id_ = 0;
+  }
+  ipc_.Disconnect();
+
+  if (thread_mgr_) {
+    ITfKeystrokeMgr* ks = nullptr;
+    if (SUCCEEDED(thread_mgr_->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(&ks))) && ks) {
+      ks->UnadviseKeyEventSink(client_id_);
+      ks->Release();
+    }
+
+    if (thread_mgr_sink_cookie_ != TF_INVALID_COOKIE) {
+      ITfSource* src = nullptr;
+      if (SUCCEEDED(thread_mgr_->QueryInterface(IID_ITfSource, reinterpret_cast<void**>(&src))) && src) {
+        src->UnadviseSink(thread_mgr_sink_cookie_);
+        src->Release();
+      }
+      thread_mgr_sink_cookie_ = TF_INVALID_COOKIE;
+    }
+
+    thread_mgr_->Release();
+    thread_mgr_ = nullptr;
+  }
+  client_id_ = TF_CLIENTID_NULL;
+  return S_OK;
+}
+
+bool OfflinePinyinTextService::EnsureSession() {
+  if (session_id_ != 0) return true;
+  session_id_ = ipc_.CreateSession();
+  return session_id_ != 0;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnInitDocumentMgr(ITfDocumentMgr* /*pdim*/) {
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnUninitDocumentMgr(ITfDocumentMgr* /*pdim*/) {
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnSetFocus(ITfDocumentMgr* pdimFocus,
+                                                  ITfDocumentMgr* /*pdimPrevFocus*/) {
+  if (!pdimFocus) {
+    if (session_id_ != 0) {
+      ipc_.FocusOut(session_id_);
+    }
+    return S_OK;
+  }
+  if (EnsureSession()) {
+    EngineStateReply reply{};
+    ipc_.FocusIn(session_id_, reply);
+  }
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnPushContext(ITfContext* /*pic*/) {
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnPopContext(ITfContext* /*pic*/) {
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnSetFocus(BOOL fForeground) {
+  if (!fForeground && session_id_ != 0) {
+    ipc_.FocusOut(session_id_);
+  } else if (fForeground && EnsureSession()) {
+    EngineStateReply reply{};
+    ipc_.FocusIn(session_id_, reply);
+  }
+  return S_OK;
+}
+
+bool OfflinePinyinTextService::EvaluateKey(WPARAM wParam, LPARAM lParam, bool is_key_up,
+                                           EngineStateReply& reply) {
+  if (!EnsureSession()) return false;
+
+  BYTE ks[256] = {0};
+  GetKeyboardState(ks);
+
+  WinKeyInput in{};
+  in.vk = ResolveExtendedVk(wParam, lParam);
+  in.scan_code = static_cast<uint32_t>((lParam >> 16) & 0xFF);
+  in.unicode_char = QueryAsciiChar(wParam, lParam, ks);
+  in.is_key_up = is_key_up;
+  in.shift_down = (ks[VK_SHIFT] & 0x80) != 0;
+  in.ctrl_down = (ks[VK_CONTROL] & 0x80) != 0;
+  in.alt_down = (ks[VK_MENU] & 0x80) != 0;
+  in.win_down = ((ks[VK_LWIN] & 0x80) != 0) || ((ks[VK_RWIN] & 0x80) != 0);
+  in.caps_lock_on = (ks[VK_CAPITAL] & 0x01) != 0;
+
+  // Win+... 组合键（如 Win+Space、Win+D）始终放行给系统
+  if (in.win_down) return false;
+
+  RimeKeyOut rk = TranslateWinKeyToRime(in);
+  if (!rk.valid) return false;
+
+  if (!ipc_.ProcessKey(session_id_, rk.keycode, rk.mask, reply)) {
+    // 断线自动重建会话并重试一次
+    session_id_ = 0;
+    if (!EnsureSession() || !ipc_.ProcessKey(session_id_, rk.keycode, rk.mask, reply)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnTestKeyDown(ITfContext* /*pic*/, WPARAM wParam,
+                                                     LPARAM lParam, BOOL* pfEaten) {
+  if (!pfEaten) return E_INVALIDARG;
+  *pfEaten = FALSE;
+  has_pending_reply_ = false;
+
+  EngineStateReply reply{};
+  if (!EvaluateKey(wParam, lParam, false, reply)) {
+    return S_OK;
+  }
+
+  // 若 Rime 消费了该键、产生了提交文本或仍在组词，则在 OnKeyDown 中应用变更
+  bool need_apply = reply.handled || !reply.commit_text.empty();
+  if (need_apply) {
+    pending_reply_ = std::move(reply);
+    has_pending_reply_ = true;
+    *pfEaten = reply.handled ? TRUE : FALSE;
+  }
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnKeyDown(ITfContext* pic, WPARAM /*wParam*/,
+                                                 LPARAM /*lParam*/, BOOL* pfEaten) {
+  if (!pfEaten) return E_INVALIDARG;
+  if (has_pending_reply_) {
+    EngineStateReply reply = std::move(pending_reply_);
+    has_pending_reply_ = false;
+    *pfEaten = reply.handled ? TRUE : FALSE;
+    if (pic) {
+      RequestApplyState(pic, reply);
+    }
+    return S_OK;
+  }
+  *pfEaten = FALSE;
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnTestKeyUp(ITfContext* /*pic*/, WPARAM wParam,
+                                                   LPARAM lParam, BOOL* pfEaten) {
+  if (!pfEaten) return E_INVALIDARG;
+  *pfEaten = FALSE;
+  has_pending_reply_ = false;
+
+  // 仅向 librime 转发修饰键抬起（支持 Shift 单击切中英、打字中途按 Shift 上屏并切英文）
+  if (wParam != VK_SHIFT && wParam != VK_LSHIFT && wParam != VK_RSHIFT &&
+      wParam != VK_CONTROL && wParam != VK_LCONTROL && wParam != VK_RCONTROL &&
+      wParam != VK_CAPITAL) {
+    return S_OK;
+  }
+
+  EngineStateReply reply{};
+  if (!EvaluateKey(wParam, lParam, true, reply)) {
+    return S_OK;
+  }
+
+  if (reply.handled || !reply.commit_text.empty() || composition_ != nullptr) {
+    pending_reply_ = std::move(reply);
+    has_pending_reply_ = true;
+    *pfEaten = TRUE;
+  }
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnKeyUp(ITfContext* pic, WPARAM /*wParam*/,
+                                               LPARAM /*lParam*/, BOOL* pfEaten) {
+  if (!pfEaten) return E_INVALIDARG;
+  if (has_pending_reply_) {
+    EngineStateReply reply = std::move(pending_reply_);
+    has_pending_reply_ = false;
+    *pfEaten = TRUE;
+    if (pic) {
+      RequestApplyState(pic, reply);
+    }
+    return S_OK;
+  }
+  *pfEaten = FALSE;
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnPreservedKey(ITfContext* /*pic*/, REFGUID /*rguid*/,
+                                                      BOOL* pfEaten) {
+  if (pfEaten) *pfEaten = FALSE;
+  return S_OK;
+}
+
+STDMETHODIMP OfflinePinyinTextService::OnCompositionTerminated(TfEditCookie /*ecWrite*/,
+                                                               ITfComposition* pComposition) {
+  if (composition_ && composition_ == pComposition) {
+    composition_->Release();
+    composition_ = nullptr;
+  }
+  if (session_id_ != 0) {
+    EngineStateReply dummy{};
+    ipc_.ClearComposition(session_id_, dummy);
+  }
+  return S_OK;
+}
+
+void OfflinePinyinTextService::RequestApplyState(ITfContext* pic, const EngineStateReply& state) {
+  auto* session = new StateEditSession(this, pic, state);
+  HRESULT hr_session = S_OK;
+  pic->RequestEditSession(client_id_, session, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE, &hr_session);
+  session->Release();
+}
+
+void OfflinePinyinTextService::EndCompositionIfNeeded(TfEditCookie ec) {
+  if (!composition_) return;
+  composition_->EndComposition(ec);
+  composition_->Release();
+  composition_ = nullptr;
+}
+
+void OfflinePinyinTextService::ReportCaretPosition(TfEditCookie ec, ITfContext* pic, ITfRange* range) {
+  if (!pic || !range || session_id_ == 0) return;
+  ITfContextView* view = nullptr;
+  if (SUCCEEDED(pic->GetActiveView(&view)) && view) {
+    RECT rc{};
+    BOOL clipped = FALSE;
+    if (SUCCEEDED(view->GetTextExt(ec, range, &rc, &clipped))) {
+      if (rc.right > rc.left || rc.bottom > rc.top) {
+        ipc_.UpdateCaret(session_id_, rc.left, rc.top, rc.right, rc.bottom);
+      }
+    }
+    view->Release();
+  }
+}
+
+void OfflinePinyinTextService::ApplyStateInEditSession(TfEditCookie ec, ITfContext* pic,
+                                                       const EngineStateReply& state) {
+  if (!pic) return;
+
+  // 1. 若有提交文本，将当前组合替换为最终中文/标点并结束组合
+  if (!state.commit_text.empty()) {
+    std::wstring wcommit = Utf8ToWide(state.commit_text);
+    if (composition_) {
+      ITfRange* range = nullptr;
+      if (SUCCEEDED(composition_->GetRange(&range)) && range) {
+        range->SetText(ec, 0, wcommit.c_str(), static_cast<LONG>(wcommit.size()));
+        range->Collapse(ec, TF_ANCHOR_END);
+        TF_SELECTION sel{};
+        sel.range = range;
+        sel.style.ase = TF_AE_NONE;
+        sel.style.fInterimChar = FALSE;
+        pic->SetSelection(ec, 1, &sel);
+        range->Release();
+      }
+      EndCompositionIfNeeded(ec);
+    } else {
+      ITfInsertAtSelection* ins = nullptr;
+      if (SUCCEEDED(pic->QueryInterface(IID_ITfInsertAtSelection, reinterpret_cast<void**>(&ins))) && ins) {
+        ITfRange* range = nullptr;
+        if (SUCCEEDED(ins->InsertTextAtSelection(ec, 0, wcommit.c_str(),
+                                                 static_cast<LONG>(wcommit.size()), &range)) && range) {
+          range->Collapse(ec, TF_ANCHOR_END);
+          TF_SELECTION sel{};
+          sel.range = range;
+          sel.style.ase = TF_AE_NONE;
+          sel.style.fInterimChar = FALSE;
+          pic->SetSelection(ec, 1, &sel);
+          range->Release();
+        }
+        ins->Release();
+      }
+    }
+  }
+
+  // 2. 更新或结束行内预编辑串
+  if (state.is_composing && !state.preedit.empty()) {
+    std::wstring wpre = Utf8ToWide(state.preedit);
+    if (!composition_) {
+      ITfInsertAtSelection* ins = nullptr;
+      ITfContextComposition* ctx_comp = nullptr;
+      if (SUCCEEDED(pic->QueryInterface(IID_ITfInsertAtSelection, reinterpret_cast<void**>(&ins))) &&
+          SUCCEEDED(pic->QueryInterface(IID_ITfContextComposition, reinterpret_cast<void**>(&ctx_comp)))) {
+        ITfRange* range = nullptr;
+        if (SUCCEEDED(ins->InsertTextAtSelection(ec, TF_IAS_QUERYONLY, nullptr, 0, &range)) && range) {
+          ctx_comp->StartComposition(ec, range, static_cast<ITfCompositionSink*>(this), &composition_);
+          range->Release();
+        }
+      }
+      if (ctx_comp) ctx_comp->Release();
+      if (ins) ins->Release();
+    }
+
+    if (composition_) {
+      ITfRange* range = nullptr;
+      if (SUCCEEDED(composition_->GetRange(&range)) && range) {
+        range->SetText(ec, 0, wpre.c_str(), static_cast<LONG>(wpre.size()));
+
+        // 将光标置于精确 UTF-16 偏移位置并上报屏幕坐标给 Direct2D 候选窗口
+        ITfRange* caret_range = nullptr;
+        if (SUCCEEDED(range->Clone(&caret_range)) && caret_range) {
+          caret_range->Collapse(ec, TF_ANCHOR_START);
+          LONG woff = Utf8OffsetToWideOffset(state.preedit, state.caret_pos);
+          LONG shifted = 0;
+          if (woff > 0) {
+            caret_range->ShiftStart(ec, woff, &shifted, nullptr);
+            caret_range->ShiftEnd(ec, woff, &shifted, nullptr);
+          }
+          TF_SELECTION sel{};
+          sel.range = caret_range;
+          sel.style.ase = TF_AE_NONE;
+          sel.style.fInterimChar = FALSE;
+          pic->SetSelection(ec, 1, &sel);
+          ReportCaretPosition(ec, pic, range);
+          caret_range->Release();
+        }
+        range->Release();
+      }
+    }
+  } else {
+    // 取消或提交完成且无后续组词：清空残留预编辑文本并结束组合
+    if (composition_) {
+      if (state.commit_text.empty()) {
+        ITfRange* range = nullptr;
+        if (SUCCEEDED(composition_->GetRange(&range)) && range) {
+          range->SetText(ec, 0, L"", 0);
+          range->Release();
+        }
+      }
+      EndCompositionIfNeeded(ec);
+    }
+  }
+}
+
+}  // namespace opime

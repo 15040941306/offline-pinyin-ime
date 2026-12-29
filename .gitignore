@@ -1,0 +1,11 @@
+# 运行期与构建产物
+rime/build/
+rime/user.yaml
+rime/installation.yaml
+rime/*.userdb/
+native-ime/build/
+dist/
+third_party/
+
+# 大体积离线语法模型（由 GitHub Actions 或本地构建自动拉取，避免超过 GitHub 100MB 单文件限制）
+rime/wanxiang-lts-zh-hans.gram

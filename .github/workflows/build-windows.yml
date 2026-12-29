@@ -1,0 +1,69 @@
+name: Build OfflinePinyin Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch official librime 1.19.0 Windows x64 (with lua & octagram)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path third_party\librime | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/rime/librime/releases/download/1.19.0/rime-1.19.0-Windows-msvc-x64.7z" -OutFile librime.7z
+          7z x -y librime.7z -othird_party\librime
+
+      - name: Fetch Wanxiang offline grammar model
+        shell: pwsh
+        run: |
+          if (-not (Test-Path rime\wanxiang-lts-zh-hans.gram)) {
+            Invoke-WebRequest -Uri "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram" -OutFile rime\wanxiang-lts-zh-hans.gram
+          }
+
+      - name: Configure and build 64-bit Core + TSF DLL (MSVC)
+        shell: pwsh
+        run: |
+          cmake -S native-ime -B build-x64 -G "Visual Studio 17 2022" -A x64
+          cmake --build build-x64 --config Release
+          New-Item -ItemType Directory -Force -Path native-ime\build | Out-Null
+          Copy-Item build-x64\Release\OfflinePinyinCore.exe native-ime\build\
+          Copy-Item build-x64\Release\OfflinePinyinTSF.dll native-ime\build\OfflinePinyinTSF_x64.dll
+
+      - name: Configure and build 32-bit TSF DLL (MSVC)
+        shell: pwsh
+        run: |
+          cmake -S native-ime -B build-x86 -G "Visual Studio 17 2022" -A Win32
+          cmake --build build-x86 --config Release --target OfflinePinyinTSF
+          Copy-Item build-x86\Release\OfflinePinyinTSF.dll native-ime\build\OfflinePinyinTSF_x86.dll
+
+      - name: Stage offline data and build NSIS Setup.exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path native-ime\build\stage_data, dist | Out-Null
+          robocopy rime native-ime\build\stage_data /E /XD build *.userdb /XF user.yaml installation.yaml weasel.custom.yaml squirrel.custom.yaml ibus_rime.custom.yaml | Out-Null
+          if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
+          $LASTEXITCODE = 0
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 native-ime\installer\OfflinePinyin.nsi
+          Get-FileHash dist\OfflinePinyin-1.0.0-Setup.exe -Algorithm SHA256 | Format-List
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OfflinePinyin-Windows-Setup
+          path: dist/OfflinePinyin-1.0.0-Setup.exe
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/OfflinePinyin-1.0.0-Setup.exe

@@ -1,0 +1,7 @@
+# ibus-rime custom configuration — 横排候选栏（对齐微软拼音）
+# encoding: utf-8
+
+patch:
+  style:
+    horizontal: true
+    preedit_style: composition

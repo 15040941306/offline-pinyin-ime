@@ -1,0 +1,81 @@
+# Squirrel (鼠须管) custom configuration — Windows 11 微软拼音 Fluent 风格
+# encoding: utf-8
+# 注意：Squirrel 配色使用 BGR 格式 (0xBBGGRR)
+
+patch:
+  show_notifications_when: appropriate
+  keyboard_layout: default
+
+  app_options:
+    com.apple.Terminal:
+      ascii_mode: true
+    com.googlecode.iterm2:
+      ascii_mode: true
+    dev.warp.Warp-Stable:
+      ascii_mode: true
+    com.apple.Spotlight:
+      ascii_mode: true
+
+  style:
+    color_scheme: win11_mspy_light
+    color_scheme_dark: win11_mspy_dark
+
+    # 横排 5 候选 + 行内预编辑（与 Windows 11 微软拼音一致）
+    candidate_list_layout: linear
+    text_orientation: horizontal
+    inline_preedit: true
+    inline_candidate: false
+    translucency: true
+    mutual_exclusive: false
+    memorize_size: true
+    show_paging: true
+
+    corner_radius: 8
+    hilited_corner_radius: 6
+    border_height: 6
+    border_width: 10
+    spacing: 10
+    shadow_size: 4
+    candidate_format: "[label] [candidate] [comment]"
+
+    font_face: "PingFang SC"
+    font_point: 15
+    label_font_face: "SF Pro Text"
+    label_font_point: 13
+    comment_font_face: "PingFang SC"
+    comment_font_point: 12
+
+  preset_color_schemes:
+    win11_mspy_light:
+      name: "微软拼音 Win11 浅色 / Fluent Light"
+      author: "rime-mspy"
+      color_space: srgb
+      alpha: 0.96
+      back_color: 0xF9F9F9                   # #F9F9F9
+      border_color: 0xE5E5E5                 # #E5E5E5
+      text_color: 0x1A1A1A                   # #1A1A1A
+      hilited_text_color: 0x1A1A1A
+      candidate_text_color: 0x1A1A1A
+      label_color: 0x5C5C5C
+      comment_text_color: 0x6B6B6B
+      hilited_candidate_text_color: 0x000000
+      hilited_candidate_label_color: 0xC06700 # #0067C0 Win11 强调蓝序号
+      hilited_candidate_back_color: 0xEFEFEF
+      hilited_comment_text_color: 0x555555
+
+    win11_mspy_dark:
+      name: "微软拼音 Win11 深色 / Fluent Dark"
+      author: "rime-mspy"
+      color_space: srgb
+      alpha: 0.95
+      back_color: 0x2C2C2C                   # #2C2C2C
+      border_color: 0x424242                 # #424242
+      text_color: 0xFFFFFF
+      hilited_text_color: 0xFFFFFF
+      candidate_text_color: 0xF5F5F5
+      label_color: 0xADADAD
+      comment_text_color: 0x9E9E9E
+      hilited_candidate_text_color: 0xFFFFFF
+      hilited_candidate_label_color: 0xFFCD60 # #60CDFF Win11 深色强调青蓝序号
+      hilited_candidate_back_color: 0x3D3D3D
+      hilited_comment_text_color: 0xC8C8C8

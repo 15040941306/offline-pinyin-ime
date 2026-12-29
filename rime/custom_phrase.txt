@@ -1,0 +1,30 @@
+# Rime table
+# coding: utf-8
+#@/db_name	custom_phrase.txt
+#@/db_type	tabledb
+#
+# 微软拼音自定义短语（离线本地生效）
+# 格式：短语<Tab>编码<Tab>权重（数字越大越靠前）
+# 注意：不要将 u 或 v 开头的单字母编码放入此处，以免与 U 模式 / V 模式冲突。
+#
+# 此行之后不可再添加注释
+
+Windows	windows	100
+Microsoft	microsoft	100
+GitHub	github	100
+VSCode	vscode	100
+Linux	linux	100
+macOS	macos	100
+Python	python	100
+Docker	docker	100
+Rime	rime	100
+WiFi	wifi	100
+iPhone	iphone	100
+iPad	ipad	100
+MacBook	macbook	100
+PDF	pdf	100
+PPT	ppt	100
+Excel	excel	100
+Word	word	100
+Email	email	100
+TODO	todo	100

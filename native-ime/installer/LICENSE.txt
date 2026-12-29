@@ -1,0 +1,9 @@
+离线拼音输入法 (Offline Pinyin IME) 开源许可说明
+
+本软件为 100% 离线运行的独立中文输入法，遵循以下开源组件许可：
+1. 离线拼音原生 Windows TSF 与 Direct2D 界面代码：MIT License
+2. Rime 输入法核心引擎 (librime / librime-lua / librime-octagram)：BSD-3-Clause License
+3. 雾凇拼音简体词库 (rime-ice)：GPL-3.0 License
+4. 万象离线语法模型 (RIME-LMDG)：CC-BY-4.0 / 对应上游开源许可
+
+隐私声明：本软件不包含任何联网代码、统计埋点或云端词库上传功能，所有输入均在本地完成。

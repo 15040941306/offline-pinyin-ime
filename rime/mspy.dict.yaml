@@ -1,0 +1,58 @@
+# Rime dictionary — 微软拼音离线词库（基于雾凇拼音开源简体词库）
+# encoding: utf-8
+
+---
+name: mspy
+version: "2026-12-29"
+import_tables:
+  - cn_dicts/8105     # 通用规范汉字表（常用 8105 字，权重优先）
+  - cn_dicts/41448    # 扩展大字表（支撑 U 模式生僻字反查注音，排在常用字后）
+  - cn_dicts/base     # 基础核心词库
+  - cn_dicts/ext      # 扩展词库
+  - cn_dicts/tencent  # 腾讯词向量大词库
+  - cn_dicts/others   # 杂项词汇
+...
+
+# 支持句中直接混输大写字母（如 DNA检测、CPU占用）
+A	A
+B	B
+C	C
+D	D
+E	E
+F	F
+G	G
+H	H
+I	I
+J	J
+K	K
+L	L
+M	M
+N	N
+O	O
+P	P
+Q	Q
+R	R
+S	S
+T	T
+U	U
+V	V
+W	W
+X	X
+Y	Y
+Z	Z
+
+# 支持数字参与中文造词（如 5G网络、3D打印）
+0	ling
+1	yi
+1	yao
+2	er
+3	san
+4	si
+5	wu
+6	liu
+7	qi
+8	ba
+9	jiu
+
+# 微软拼音高频词首选微调（仍参与整句造词与语法模型）
+星期	xing qi	200000

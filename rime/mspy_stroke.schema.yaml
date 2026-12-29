@@ -1,0 +1,39 @@
+# Rime schema — 微软拼音 U 模式笔画反查辅助方案
+# encoding: utf-8
+# 笔画键位完全对齐 Windows 微软拼音 U 模式：
+#   h = 横（含提 t），s = 竖，p = 撇，n = 捺，d = 点（兼容 n），z = 折
+
+schema:
+  schema_id: mspy_stroke
+  name: "微软拼音笔画反查"
+  version: "1.0"
+  description: |
+    供 mspy 方案 U 模式调用的笔画棱镜词典，支持 h/s/p/n/d/z 全部微软拼音笔画键。
+
+engine:
+  processors:
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+  translators:
+    - table_translator
+  filters:
+    - uniquifier
+
+speller:
+  alphabet: "hspndzt"
+  delimiter: " '"
+  algebra:
+    # 标准 stroke.dict.yaml 使用 h/s/p/n/z（其中 n 含点捺、h 含横提）
+    # 微软拼音允许用户直接按 d 输入点、按 t 输入提，在此做无损派生
+    - derive/n/d/
+    - derive/h/t/
+
+translator:
+  dictionary: mspy_stroke
+  prism: mspy_stroke
+  enable_user_dict: false
+  enable_sentence: false
