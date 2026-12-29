@@ -1,5 +1,6 @@
 #include "tray_icon.h"
 #include "app_ids.h"
+#include <cstdlib>
 #include <cwchar>
 
 namespace opime {

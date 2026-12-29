@@ -443,7 +443,7 @@ void CandidateWindow::Render() {
   }
 
   HRESULT hr = target_->EndDraw();
-  if (hr == D2DERR_RECREATE_TARGET) {
+  if (hr == static_cast<HRESULT>(D2DERR_RECREATE_TARGET)) {
     DiscardDeviceResources();
   }
 

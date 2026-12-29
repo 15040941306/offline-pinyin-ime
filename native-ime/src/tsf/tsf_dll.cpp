@@ -1,6 +1,8 @@
 #include <windows.h>
+#include <objbase.h>
 #include <msctf.h>
 #include <atomic>
+#include <cwchar>
 #include <string>
 #include "app_ids.h"
 #include "text_service.h"

@@ -7,6 +7,9 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 if(WIN32)
   add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS)
+  if(MSVC)
+    add_compile_options(/utf-8)
+  endif()
 
   # 原生 Windows TSF COM DLL（零外部依赖，支持 x64 与 x86）
   add_library(OfflinePinyinTSF SHARED
