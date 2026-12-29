@@ -54,16 +54,17 @@ jobs:
           if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
           $LASTEXITCODE = 0
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /V2 native-ime\installer\OfflinePinyin.nsi
-          Get-FileHash dist\OfflinePinyin-1.0.0-Setup.exe -Algorithm SHA256 | Format-List
+          Copy-Item dist\OfflinePinyin-1.0.0-Setup.exe dist\OfflinePinyin-1.0.0-MSVC-Setup.exe
+          Get-FileHash dist\OfflinePinyin-1.0.0-MSVC-Setup.exe -Algorithm SHA256 | Format-List
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: OfflinePinyin-Windows-Setup
-          path: dist/OfflinePinyin-1.0.0-Setup.exe
+          name: OfflinePinyin-Windows-MSVC-Setup
+          path: dist/OfflinePinyin-1.0.0-MSVC-Setup.exe
 
       - name: Publish GitHub Release on tag
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/OfflinePinyin-1.0.0-Setup.exe
+          files: dist/OfflinePinyin-1.0.0-MSVC-Setup.exe
