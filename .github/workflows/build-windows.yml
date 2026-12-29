@@ -66,8 +66,16 @@ jobs:
           robocopy native-ime\build\stage_data smoke_test\data /E | Out-Null
           if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }
           $LASTEXITCODE = 0
-          & .\smoke_test\OfflinePinyinCore.exe --deploy
-          if ($LASTEXITCODE -ne 0) { throw "OfflinePinyinCore.exe --deploy failed with code $LASTEXITCODE" }
+          $proc = Start-Process -FilePath (Resolve-Path .\smoke_test\OfflinePinyinCore.exe) -ArgumentList '--deploy' -WorkingDirectory (Resolve-Path .\smoke_test) -Wait -PassThru
+          Write-Host "OfflinePinyinCore.exe --deploy exit code: $($proc.ExitCode)"
+          $logDir = Join-Path $env:LOCALAPPDATA "OfflinePinyin\logs"
+          if (Test-Path $logDir) {
+            Get-ChildItem $logDir | ForEach-Object {
+              Write-Host "=== LOG: $($_.Name) ==="
+              Get-Content $_.FullName -Tail 40
+            }
+          }
+          if ($proc.ExitCode -ne 0) { throw "OfflinePinyinCore.exe --deploy failed with code $($proc.ExitCode)" }
           $userBuild = Join-Path $env:APPDATA "OfflinePinyin\build\mspy.table.bin"
           if (-not (Test-Path $userBuild)) { throw "Expected compiled dictionary not found: $userBuild" }
           Write-Host "Windows smoke test passed: $userBuild ($((Get-Item $userBuild).Length) bytes)"
